@@ -42,3 +42,8 @@ ios/App/App/public/
 # Secrets / signing
 *.keystore
 *.jks
+
+# Firebase CLI / emulator logs
+firebase-debug.log
+firestore-debug.log
+ui-debug.log

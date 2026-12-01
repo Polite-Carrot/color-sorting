@@ -1185,10 +1185,8 @@ the record of who owns it, and the phone asks it.
 
 ## The extras
 
-Five small modules, each its own file, each optional in the strict sense:
-`js/app.js` holds a do-nothing stand-in for every one of them, so a file that
-fails to load costs its feature and never a level. `test/extras.test.js`
-covers all five.
+Small modules, each its own file, each optional in the strict sense: a file
+that fails to load costs its feature and never a level.
 
 ### Picking up an interrupted puzzle
 
@@ -1237,14 +1235,44 @@ dealing it again.
 picking a jar up, a firmer one for a pour, a warning for a refused move and
 the success pattern for a win. **Vibration** in Settings turns it off.
 
-### Asking for a rating
+### "Do you like this game?" and feedback
 
-`js/rate.js`, app only, through `@capacitor-community/in-app-review` (the
-system rating sheet, the only way Apple allows). Requested only after a
-three-star win, by someone with at least twelve puzzles solved who first
-opened the game two or more days ago, at most once every ninety days and
-three times in all. The stores ration the sheet themselves and do not say
-whether it appeared.
+`js/review.js`, with every word, number and ID in `js/review-config.js`.
+After the fifth finished puzzle (any mode), on the way out of the win card and
+before the next level starts, it asks *Do you like Color Match & Merge?*:
+
+- **Yes** opens the store's write-a-review page: the App Store
+  (`apps.apple.com/app/id6805944228?action=write-review`), Google Play
+  (`market://`, falling back to the web listing), or on the website a choice
+  of both. Never asked again.
+- **Not really** opens a feedback form (message required, up to 1000
+  characters; email optional). Sending it writes one document to Firestore's
+  `feedback` collection in project `color-match-88b38`, through the REST API
+  with `fetch` (no Firebase SDK, no bundler). Sent: never asked again.
+  Cancelled: asked again after 30 days. A failed send keeps the text.
+- **Not now**: asked again after 7 days.
+
+Never during the first launch, never on the same tap as an interstitial and
+never within 90 seconds of one, never mid-level, and never on the same win as
+the reminder offer. State lives under `colourjars.review.v1`, so Reset
+progress does not make it ask again.
+
+`firestore.rules` lets anyone create a well-formed feedback document and
+nothing else: no reads, updates or deletes from the app. Deploy it with
+`firebase deploy --only firestore:rules` (`firebase.json` and `.firebaserc`
+point at the project). Read feedback in the Firebase console.
+
+Debug: `?reviewDebug=1` on localhost opens the prompt at launch;
+`Review.debugShow()`, `Review.state()` and `Review.debugReset()` work from the
+console (Safari or Chrome Web Inspector on a debug build of the app);
+`debug.forceOnNextWin` in the config shows it after the next win. Tests are
+in `test/review.test.js`.
+
+This replaced an automatic store-rating sheet (`js/rate.js`), so players are
+asked once, not twice. `@capacitor/app` (app version) and `@capacitor/device`
+(phone model, OS version) were added for the feedback details; the App
+plugin's back-button handler is switched off in `capacitor.config.js` so
+Android's back button behaves as before.
 
 ### Ads when the shared package is missing
 

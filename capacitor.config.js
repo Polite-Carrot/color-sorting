@@ -20,5 +20,12 @@ try {
 module.exports = {
   appId: 'com.politecarrot.colorjars',
   appName: 'Color Match & Merge',
-  webDir: 'www'
+  webDir: 'www',
+  plugins: {
+    /* @capacitor/app is here only so js/review.js can read the app version
+       for feedback. Left to itself it also takes over Android's back button,
+       and with no listener it then does nothing on the menu instead of
+       leaving the game. Switched off, so back works exactly as before. */
+    App: { disableBackButtonHandler: true }
+  }
 };

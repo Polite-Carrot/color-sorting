@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 
-/* The five optional modules: stats, share, resume, rate, haptics. Each is
+/* The optional modules: stats, share, resume, haptics. Each is
    loaded into its own sandbox with a fake Store and, where it matters, a fake
    Capacitor. */
 function sandbox({ native = false, platform = 'ios', stored = {}, plugin = {}, now } = {}) {
@@ -142,37 +142,6 @@ test('resume: an unchanged board is not rewritten, a changed one is', () => {
   assert.equal(writes, 1);
   snap.log.push(['jar0', 'jar1']); R.save(snap);
   assert.equal(writes, 2);
-});
-
-/* ───── rate ───── */
-function rate(mem, opts) {
-  const s = sandbox(Object.assign({ native: true, stored: mem ? { 'colourjars.rate.v1': JSON.stringify(mem) } : {} }, opts));
-  s.load('js/rate.js'); return s;
-}
-
-test('rate: asks only on a three-star win by a returning player who knows the game', async () => {
-  const now = Date.now();
-  const ok = rate({ firstSeen: now - 5 * DAY, asks: 0, lastAt: 0 }, { now });
-  assert.equal(await ok.context.Rate.noteWin({ stars: 2, solved: 40 }), false, 'not three stars');
-  assert.equal(await ok.context.Rate.noteWin({ stars: 3, solved: 5 }), false, 'too new to the game');
-  assert.equal(await ok.context.Rate.noteWin({ stars: 3, solved: 40 }), true);
-  assert.equal(ok.calls.filter(c => c[0] === 'requestReview').length, 1);
-  assert.equal(await ok.context.Rate.noteWin({ stars: 3, solved: 41 }), false, 'just asked');
-  ok.tick(91 * DAY);
-  assert.equal(await ok.context.Rate.noteWin({ stars: 3, solved: 90 }), true, 'three months on');
-});
-
-test('rate: never on the first days, never more than three times, never on the web', async () => {
-  const now = Date.now();
-  const fresh = rate(null, { now });
-  assert.equal(await fresh.context.Rate.noteWin({ stars: 3, solved: 40 }), false);
-  fresh.tick(3 * DAY);
-  assert.equal(await fresh.context.Rate.noteWin({ stars: 3, solved: 40 }), true, 'first launch was remembered');
-  const spent = rate({ firstSeen: now - 900 * DAY, asks: 3, lastAt: now - 300 * DAY }, { now });
-  assert.equal(await spent.context.Rate.noteWin({ stars: 3, solved: 400 }), false);
-  const web = rate({ firstSeen: now - 5 * DAY, asks: 0, lastAt: 0 }, { now, native: false });
-  assert.equal(await web.context.Rate.noteWin({ stars: 3, solved: 40 }), false);
-  assert.equal(web.calls.length, 0);
 });
 
 /* ───── haptics ───── */

@@ -35,6 +35,10 @@
   var MIN_MILLIS = 2 * 60 * 1000;
   var MIN_LEVELS = 3;
   var lastShownAt = Date.now();
+  /* When an interstitial last actually played (0 = none this launch).
+     lastShownAt above starts at launch time for the frequency rule, so it
+     cannot answer "did an ad just play?"; js/review.js asks this instead. */
+  var lastAdAt = 0;
   var levelsSinceLast = 0;
   var preparing = null;
   var showing = false;
@@ -82,6 +86,7 @@
       var result = await client.showInterstitial();
       if (!result.shown) { warn(result.reason); return false; }
       lastShownAt = Date.now();
+      lastAdAt = lastShownAt;
       levelsSinceLast = 0;
       return true;
     } catch (error) {
@@ -127,6 +132,7 @@
     noteLevelComplete: noteLevelComplete,
     maybeShowInterstitial: maybeShowInterstitial,
     warm: warm,
+    lastAdAt: function () { return lastAdAt; },
     consentState: client.state,
   };
   window.__consentDebug = function () {

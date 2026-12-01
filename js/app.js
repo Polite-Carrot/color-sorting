@@ -1539,32 +1539,27 @@
     var next = $('win-next');
     if (state.mode === 'daily') {
       next.textContent = 'Back to the calendar';
-      next.onclick = async function () {
-        closeOverlay();
-        await Ads.maybeShowInterstitial();
-        showScreen('daily');
-        maybeOfferReminder();
+      next.onclick = function () {
+        leaveWin(function () { showScreen('daily'); });
       };
     } else if (state.mode !== 'random') {
       var book = listFor(state.mode);
       var i = book.indexOf(lvl.id);
       var hasNext = i >= 0 && i + 1 < book.list.length;
       next.textContent = hasNext ? 'Next level' : 'Try a random puzzle';
-      next.onclick = async function () {
-        closeOverlay();
-        await Ads.maybeShowInterstitial();
-        if (hasNext) startLevel(book.list[i + 1], state.mode);
-        else { showScreen('random'); $('play-random').focus(); }
-        maybeOfferReminder();
+      next.onclick = function () {
+        leaveWin(function () {
+          if (hasNext) startLevel(book.list[i + 1], state.mode);
+          else { showScreen('random'); $('play-random').focus(); }
+        });
       };
     } else {
       next.textContent = 'Another one';
-      next.onclick = async function () {
-        closeOverlay();
-        await Ads.maybeShowInterstitial();
-        $('seed-input').value = '';
-        startRandom();
-        maybeOfferReminder();
+      next.onclick = function () {
+        leaveWin(function () {
+          $('seed-input').value = '';
+          startRandom();
+        });
       };
     }
 
@@ -1596,19 +1591,6 @@
 
     $('overlay').hidden = false;
     next.focus();
-
-    /* A three-star finish is the moment to ask for a rating, if one is due
-       (js/rate.js decides). Held a beat so the card is read first, and
-       dropped if the player has already moved on. */
-    if (window.Rate && stars === 3) {
-      var solved = statsNow().solved;
-      setTimeout(function () {
-        if ($('overlay').hidden || state.game !== g) return;
-        window.Rate.noteWin({ stars: stars, solved: solved }).then(function (asked) {
-          if (asked) track('rate_prompt', { solved: solved });
-        }).catch(function () {});
-      }, 1400);
-    }
 
     if (stars > 0) {
       var palette = [C.hex(g.target), '#ffc93c', '#ff5d8f'];
@@ -1649,6 +1631,46 @@
   }
 
   function closeOverlay() { $('overlay').hidden = true; }
+
+  /* Every way forward from the win card ("Next level", "Another one", "Back
+     to the calendar") comes through here, in this order:
+       1. the interstitial, if one is due;
+       2. "Do you like this game?" (js/review.js), only if no ad played just
+          now, and only while the finished board is still behind it, so it
+          never interrupts a level in progress;
+       3. where the button goes;
+       4. the reminder offer, unless the review question was just asked:
+          one question per win is plenty. */
+  var leaving = false;
+  async function leaveWin(go) {
+    if (leaving) return;
+    leaving = true;
+    try {
+      closeOverlay();
+      var adShown = false;
+      try { adShown = await Ads.maybeShowInterstitial(); } catch (e) {}
+      var asked = false;
+      if (window.Review) {
+        try { asked = await window.Review.maybeShow({ solved: statsNow().solved, adJustShown: adShown }); } catch (e) {}
+      }
+      go();
+      if (!asked) maybeOfferReminder();
+    } finally {
+      leaving = false;
+    }
+  }
+
+  /* The furthest campaign level finished, in whichever game is further on.
+     Sent with feedback so a message can be read against how far in its
+     writer was. */
+  function levelReached() {
+    function furthest(book, record) {
+      var top = 0;
+      book.list.forEach(function (l, i) { if (record[l.id]) top = i + 1; });
+      return top;
+    }
+    return Math.max(furthest(window.Levels, progress.levels), furthest(window.MergeLevels, progress.merge));
+  }
 
   /* ───────── stats and trophies (js/stats.js) ───────── */
 
@@ -1841,7 +1863,10 @@
          cannot re-enable it. */
       ['selectstart', 'contextmenu', 'dragstart', 'copy', 'cut'].forEach(function (evt) {
         document.addEventListener(evt, function (e) {
-          if (e.target && e.target.id === 'seed-input') return;
+          /* Real text somebody is meant to edit: the seed box and the
+             feedback form. Selecting, copying and pasting must work there. */
+          var t = e.target && e.target.nodeType === 3 ? e.target.parentNode : e.target;
+          if (t && (t.id === 'seed-input' || (t.closest && t.closest('.field')))) return;
           e.preventDefault();
           return false;
         }, true);
@@ -2017,6 +2042,12 @@
       checkReminderPermission();
     });
     bindStoreAndReminders();
+    if (window.Review) {
+      window.Review.init({
+        context: function () { return { solved: statsNow().solved, levelReached: levelReached() }; },
+        track: track
+      });
+    }
     $('settings-close').addEventListener('click', function () {
       $('settings-modal').hidden = true;
       $('settings').focus();
@@ -2534,7 +2565,11 @@
   }
 
   function onKey(e) {
-    if (e.target.tagName === 'INPUT') return;
+    if (window.Review && window.Review.isOpen()) {
+      if (e.key === 'Escape') window.Review.dismiss();
+      return;
+    }
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
 
     if (!$('howto').hidden) {
       if (e.key === 'Escape') { $('howto').hidden = true; $('how-to').focus(); }
