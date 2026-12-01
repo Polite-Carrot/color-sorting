@@ -457,6 +457,8 @@
     $("review-cancel").addEventListener("click", onCancel);
     $("review-thanks-close").addEventListener("click", finish);
     $("review-message").addEventListener("input", function () { updateCount(); if (this.value.trim()) setError(""); });
+    /* An error is about what was typed; typing again retires it. */
+    $("review-email").addEventListener("input", function () { setError(""); });
 
     if (debugUrl()) {
       /* After the first-run privacy dialog, if it is up, so the two do not

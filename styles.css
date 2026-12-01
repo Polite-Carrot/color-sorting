@@ -1476,6 +1476,20 @@ body.cb-assist .band span { visibility: visible; }
   font-weight: 800;
 }
 
+/* Send and Cancel stay on screen while the form above them scrolls: on a
+   320x568 phone, or anywhere the keyboard is up, the form is taller than the
+   window, and a Send button below the fold reads as a form with no way to
+   send. Same technique as the privacy dialog's Continue. */
+.review__actions {
+  position: sticky;
+  bottom: calc(-1 * var(--modal-pad, 28px));
+  margin-left: calc(-1 * var(--modal-pad, 28px));
+  margin-right: calc(-1 * var(--modal-pad, 28px));
+  margin-bottom: calc(-1 * var(--modal-pad, 28px));
+  padding: 12px var(--modal-pad, 28px) var(--modal-pad, 28px);
+  background: var(--paper);
+}
+
 .field { display: block; margin-top: 16px; }
 .field__label {
   display: block;
