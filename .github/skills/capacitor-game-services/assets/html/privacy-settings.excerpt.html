@@ -130,16 +130,42 @@
     </div>
   </div>
 
+<!-- ── Football All-in-One index.html: review ask (once, after seven dailies) and private feedback (references/review-prompt.md) ── -->
+  <div id="review-ask" class="overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="review-ask-title">
+      <h2 id="review-ask-title">Enjoying the game?</h2>
+      <p class="modal__line">Seven daily challenges down. How is it going?</p>
+      <div class="modal__actions">
+        <button id="review-yes" class="btn btn--primary" type="button">Yes</button>
+        <button id="review-no" class="btn" type="button">Not really</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="feedback" class="overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="feedback-title">
+      <h2 id="feedback-title">What could we do better?</h2>
+      <p class="modal__line">This goes straight to us, not to the app store.</p>
+      <textarea id="feedback-text" class="feedback__text" maxlength="1000" rows="5" aria-labelledby="feedback-title" placeholder="Tell us what to change…"></textarea>
+      <p id="feedback-note" class="modal__line" role="status" hidden></p>
+      <div class="modal__actions">
+        <button id="feedback-send" class="btn btn--primary" type="button" disabled>Send</button>
+        <button id="feedback-cancel" class="btn btn--quiet" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
 <!-- ── index.html L434: script order: store first ── -->
 <script src="js/store.js"></script>
 
 <!-- ── index.html L441: script order: daily (reminders.plan needs Daily.key/shift/streak) ── -->
 <script src="js/daily.js"></script>
 
-<!-- ── index.html L445-450: script order: track, Unity vendor file, purchases, reminders, ads, app ── -->
+<!-- ── index.html L445-450: script order: track, Unity vendor file, purchases, reminders, feedback, ads, app ── -->
 <script src="js/track.js"></script>
 <script src="vendor/unity-ads.js"></script>
 <script src="js/purchases.js"></script>
 <script src="js/reminders.js"></script>
+<script src="js/feedback.js"></script>
 <script src="js/ads.js"></script>
 <script src="js/app.js"></script>

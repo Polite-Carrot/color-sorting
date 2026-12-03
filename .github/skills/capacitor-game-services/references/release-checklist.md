@@ -4,9 +4,9 @@
 
 ```sh
 grep -nE "testMode|MIN_MILLIS =|MIN_LEVELS =|DEFAULT_HOUR =|testTime|TEST_" js/*.js   # production values only
-node --check js/ads.js js/track.js js/reminders.js js/purchases.js js/app.js
+node --check js/ads.js js/track.js js/reminders.js js/purchases.js js/feedback.js js/app.js
 npm test
-npx cap sync && npx cap ls ios && npx cap ls android          # 4 plugins on each
+npx cap sync && npx cap ls ios && npx cap ls android          # 5 plugins on each
 grep -c GoogleService-Info.plist ios/App/App.xcodeproj/project.pbxproj   # 4
 plutil -lint ios/App/App/Info.plist
 ```
@@ -40,6 +40,8 @@ To start each run from a fresh install:
 | | Upgrade path: the offer card appears once, after the first daily or after 10 puzzles. |
 | Remove Ads | The store price shows in Settings and on the home button. A sandbox or license-tester purchase removes ads, the home button says "Thank you!" then hides, and Settings says "Removed". |
 | | Cancel shows nothing. Restore on a second install or device finds the purchase. "Reset progress" keeps it. |
+| Review prompt | After the 7th finished daily, "Enjoying the game?" appears once, back on a menu, never over another dialog. Not again after reinstalling from Auto Backup or resetting progress. |
+| | Yes: the review sheet shows in an iOS debug build and a Play-installed Android build (never in TestFlight or sideloaded builds). "Not really": a sent message appears in Firestore `feedback`; offline shows "That didn't send". |
 
 - **iOS Simulator:** Unity video ads play as a black screen, so test ads on a device or the Android emulator.
 - **Purchases on iOS:** buy from a TestFlight build, which uses sandbox.
@@ -55,11 +57,16 @@ These are done by the user. Hand them over as a list.
 - [ ] After launch, the App Store and Play store URLs are added to the Unity project. Until then, real ads may be scarce or absent.
 - [ ] If the developer website hosts `app-ads.txt`, it includes the entries the Unity dashboard provides. Confirm this in the dashboard.
 
+### Firebase (review prompt feedback)
+
+- [ ] Firestore exists in the app's Firebase project, and the `feedback` rules from [firestore.rules](../assets/firebase/firestore.rules) are **published**.
+- [ ] `feedback.js` `PROJECT` is that project's ID. Empty means the review question never appears.
+
 ### App Store Connect
 
 - [ ] The `remove_ads` Non-Consumable is "Ready to Submit", with a review screenshot, and attached to this version.
 - [ ] The Paid Apps Agreement is active, with banking and tax filled in.
-- [ ] App Privacy labels name Unity Ads (identifiers, usage and diagnostics for third-party advertising, and tracking when ATT is allowed), Firebase Analytics (product interaction, only with consent) and purchases.
+- [ ] App Privacy labels name Unity Ads (identifiers, usage and diagnostics for third-party advertising, and tracking when ATT is allowed), Firebase Analytics (product interaction, only with consent), purchases, and Other User Content (optional feedback, not linked to the user).
 - [ ] Export compliance is answered by `ITSAppUsesNonExemptEncryption = false`.
 
 ### Play Console
@@ -67,7 +74,7 @@ These are done by the user. Hand them over as a list.
 - [ ] A build with the billing permission is uploaded to a testing track, then `remove_ads` is created and set to **Active**, and a payments profile is set up.
 - [ ] License testers are added.
 - [ ] App content: Ads = **Yes**. The Advertising ID declaration says it's used for advertising, matching the `AD_ID` permission.
-- [ ] Data safety names Unity Ads (device IDs, app interactions, diagnostics, shared for advertising) and Firebase Analytics (app interactions, optional).
+- [ ] Data safety names Unity Ads (device IDs, app interactions, diagnostics, shared for advertising), Firebase Analytics (app interactions, optional) and Other user-generated content (optional feedback, not shared).
 - [ ] No exact-alarm declaration is needed, because the permission is removed.
 
 ### Privacy policy
@@ -75,6 +82,7 @@ These are done by the user. Hand them over as a list.
 - [ ] Names Unity Ads and Firebase Analytics.
 - [ ] Says reminders are scheduled on the device.
 - [ ] Says purchases are handled by Apple and Google.
+- [ ] Says feedback typed into the game is stored by us in Google Firebase.
 - [ ] Is linked from the consent modal (`PRIVACY_POLICY_URL`) and the store listings.
 
 ## 4. Troubleshooting
@@ -99,3 +107,6 @@ These are done by the user. Hand them over as a list.
 | The consent modal never appears on first run | It opened behind the boot splash | Keep the `waitForBoot` poll in `maybeAskConsent()` |
 | The export-compliance question appears on every upload | `ITSAppUsesNonExemptEncryption` is missing | Add it and commit `Info.plist` |
 | A strange `app.js` error after an edit | Overlapping patches duplicated or cut off a function | `node --check` and grep for duplicate `function` names |
+| "Enjoying the game?" never appears | Web build, `feedback.js` `PROJECT` empty, fewer than 7 finished dailies, `prefs.reviewAsked` already true, or another dialog was open | Check `Feedback.configured()` and prefs; clear app data to ask again |
+| Yes does nothing | Expected in TestFlight, sideloaded Android builds, and once the OS quota is used | Test in an iOS debug build or a Play-installed build |
+| Feedback says "That didn't send" online | Firestore rules not published (403), or Firestore not created | Publish [firestore.rules](../assets/firebase/firestore.rules) |

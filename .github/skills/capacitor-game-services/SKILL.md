@@ -1,12 +1,12 @@
 ---
 name: capacitor-game-services
-description: 'Unity Ads interstitials with iOS ATT, a first-run analytics consent pop-up plus Privacy & Data settings (Firebase Analytics, GA4 Consent Mode v2), local daily-reminder notifications, and a Remove Ads in-app purchase with Restore, for Capacitor 8 plain-script games, exactly as shipped in Polite Carrot''s Color Match & Merge. Use when adding, porting, auditing or debugging ads, Unity Ads, AdMob-to-Unity migration, analytics or tracking consent, privacy modal, ATT prompt, local or push notifications, daily reminders, remove ads, IAP, restore purchases, or preparing an App Store / Google Play release of these features in Tide Runner or a new Polite Carrot game.'
+description: 'Unity Ads interstitials with iOS ATT, a first-run analytics consent pop-up plus Privacy & Data settings (Firebase Analytics, GA4 Consent Mode v2), local daily-reminder notifications, and a Remove Ads in-app purchase with Restore, plus an "Enjoying the game?" review prompt (store review sheet, or private Firestore feedback), for Capacitor 8 plain-script games, exactly as shipped in Polite Carrot''s Color Match & Merge. Use when adding, porting, auditing or debugging ads, Unity Ads, AdMob-to-Unity migration, analytics or tracking consent, privacy modal, ATT prompt, local or push notifications, daily reminders, remove ads, IAP, restore purchases, app review prompt, ratings, in-app review, player feedback, or preparing an App Store / Google Play release of these features in Tide Runner or a new Polite Carrot game.'
 argument-hint: 'Features (ads, consent, notifications, remove-ads, or all) and the target project'
 ---
 
 # Capacitor game services
 
-This skill packages four features as they shipped together in Color Match & Merge (`com.politecarrot.colorjars`, Capacitor 8.5, iOS and Android). Another plain-script Capacitor game can use it to get the same behaviour, wording and store setup.
+This skill packages five features. The first four shipped together in Color Match & Merge (`com.politecarrot.colorjars`, Capacitor 8.5, iOS and Android); the review prompt shipped in Football All-in-One. Another plain-script Capacitor game can use it to get the same behaviour, wording and store setup.
 
 | Feature | Module (global) | Plugin | Details |
 |---|---|---|---|
@@ -14,13 +14,14 @@ This skill packages four features as they shipped together in Color Match & Merg
 | First-run consent pop-up, Privacy & Data, analytics | `js/track.js` (`window.Track`) and app wiring | `@capacitor-firebase/analytics` | [consent-analytics.md](./references/consent-analytics.md) |
 | Daily reminder notifications | `js/reminders.js` (`window.Reminders`) and the Android `NotificationSettings` plugin | `@capacitor/local-notifications` | [notifications.md](./references/notifications.md) |
 | Remove Ads one-off purchase and Restore | `js/purchases.js` (`window.Purchases`) | `@capgo/native-purchases` | [remove-ads.md](./references/remove-ads.md) |
+| "Enjoying the game?" after 7 dailies: store review sheet, or private feedback | `js/feedback.js` (`window.Feedback`) and app wiring | `@capacitor-community/in-app-review`, Firestore REST | [review-prompt.md](./references/review-prompt.md) |
 
 - **Native setup** (iOS Info.plist, the Firebase config files, Android manifest, Gradle, the Java classes): [native-config.md](./references/native-config.md).
 - **Store and dashboard setup, the device test matrix and troubleshooting:** [release-checklist.md](./references/release-checklist.md).
 
 ## When to use
 
-- Adding any of the four features to a Capacitor game, such as Tide Runner or a new Polite Carrot game.
+- Adding any of the five features to a Capacitor game, such as Tide Runner or a new Polite Carrot game.
 - Moving a game from AdMob/UMP to Unity Ads.
 - Auditing or debugging, for example:
   - No ads appear.
@@ -38,7 +39,7 @@ Assumptions:
 
 ## How the pieces fit
 
-**Script order:** `store.js` → `daily.js` → (game modules) → `track.js` → `vendor/unity-ads.js` → `purchases.js` → `reminders.js` → `ads.js` → `app.js`.
+**Script order:** `store.js` → `daily.js` → (game modules) → `track.js` → `vendor/unity-ads.js` → `purchases.js` → `reminders.js` → `feedback.js` → `ads.js` → `app.js`.
 
 **Who owns what:**
 
@@ -55,7 +56,8 @@ Assumptions:
    - On Android 13 and later, the notification prompt appears.
    - `Ads.init()` runs. If ATT was authorized, `personalizedAds` becomes true. On Android it stays false until the player turns it on.
 3. On every win, `Ads.noteLevelComplete()` is called.
-4. The win-card button then runs `await Ads.maybeShowInterstitial()`. This shows an ad only if at least 2 minutes **and** 3 wins have passed and an ad is already preloaded. Otherwise it returns immediately. The button then navigates and calls `maybeOfferReminder()`.
+4. The win-card button then runs `await Ads.maybeShowInterstitial()`. This shows an ad only if at least 2 minutes **and** 3 wins have passed and an ad is already preloaded. Otherwise it returns immediately. The button then navigates, awaits `maybeOfferReminder()`, and schedules `maybeAskReview()`.
+5. After the 7th finished daily, once per install: "Enjoying the game?" Yes opens the store's review sheet; "Not really" opens a private feedback box that writes to the app's Firestore.
 
 **Returning player:** `maybeAskConsent()` re-applies the saved consent. `Ads.ensureAtt(false)` reads the ATT status without prompting.
 
@@ -78,7 +80,7 @@ Find:
 
 ```sh
 npm install @capacitor-firebase/analytics@^8.5.1 @capacitor/local-notifications@^8.3.1 \
-  @capgo/native-purchases@^8.9.6 \
+  @capgo/native-purchases@^8.9.6 @capacitor-community/in-app-review@8.0.0 \
   "@politecarrot/capacitor-unity-ads@github:Polite-Carrot/polite-carrot-unity-ads#96f31aa21ee8cd5e966797b37c438540c092f444"
 ```
 
@@ -91,7 +93,7 @@ npm install @capacitor-firebase/analytics@^8.5.1 @capacitor/local-notifications@
 
 ### 3. JS modules
 
-Copy [ads.js](./assets/js/ads.js), [track.js](./assets/js/track.js), [reminders.js](./assets/js/reminders.js) and [purchases.js](./assets/js/purchases.js). Change only the per-app values in the table below.
+Copy [ads.js](./assets/js/ads.js), [track.js](./assets/js/track.js), [reminders.js](./assets/js/reminders.js), [purchases.js](./assets/js/purchases.js) and [feedback.js](./assets/js/feedback.js). Change only the per-app values in the table below.
 
 ### 4. Markup and styles
 
@@ -105,6 +107,7 @@ Port the following from [privacy-settings.excerpt.html](./assets/html/privacy-se
   - Remove ads
   - "Bought it already?" Restore
 - `#reminder-offer`
+- `#review-ask` and `#feedback`
 - `#home-remove-ads`
 - The script tags
 
@@ -112,7 +115,9 @@ Port the styles from [settings.excerpt.css](./assets/css/settings.excerpt.css) a
 
 ### 5. App wiring
 
-Port [app-wiring.excerpt.js](./assets/js/app-wiring.excerpt.js) into the game's main IIFE. Its header lists the three hook points (init, win recorded, win-card button) and the closure variables it expects. Keep the `track()` wrapper: every analytics call goes through it.
+Port [app-wiring.excerpt.js](./assets/js/app-wiring.excerpt.js) into the game's main IIFE. Its header lists the hook points (init, win recorded, win-card button) and the closure variables it expects. Keep the `track()` wrapper: every analytics call goes through it.
+
+For the review prompt, also add `reviewAsked` to prefs, adapt `reviewProgress()` to the game's daily count, and publish [firestore.rules](./assets/firebase/firestore.rules) in the app's Firebase project. See [review-prompt.md](./references/review-prompt.md).
 
 ### 6. Native
 
@@ -132,12 +137,12 @@ Follow [native-config.md](./references/native-config.md):
 
 ```sh
 npm install && npx cap sync
-npx cap ls ios && npx cap ls android     # all 4 plugins on BOTH platforms
-node --check js/ads.js js/track.js js/reminders.js js/purchases.js js/app.js
+npx cap ls ios && npx cap ls android     # all 5 plugins on BOTH platforms
+node --check js/ads.js js/track.js js/reminders.js js/purchases.js js/feedback.js js/app.js
 npm test
 ```
 
-- Copy [ads.test.js](./assets/test/ads.test.js), [purchases.test.js](./assets/test/purchases.test.js) and [reminders.test.js](./assets/test/reminders.test.js) into `test/`.
+- Copy [ads.test.js](./assets/test/ads.test.js), [purchases.test.js](./assets/test/purchases.test.js), [reminders.test.js](./assets/test/reminders.test.js) and [feedback.test.js](./assets/test/feedback.test.js) into `test/`.
 - Update the expected game ID, storage keys and product ID in them.
 - The tests load `js/*.js` relative to the repo root. `reminders.test.js` also loads `js/daily.js`.
 - If `node` isn't on PATH (fnm), prefix commands with `fnm exec --using v22.17.1`.
@@ -167,6 +172,8 @@ Work through [release-checklist.md](./references/release-checklist.md). It cover
 | Reminder wording and icon | `plan()` title/body, channel name, `smallIcon`, `iconColor` | "Daily puzzle", `ic_stat_daily`, `#FF5D8F` |
 | When the reminder offer appears | app wiring `REMINDER_AFTER_LEVELS` | first daily solved, or 10 puzzles |
 | Privacy policy | app wiring `PRIVACY_POLICY_URL` | `https://politecarrot.com/privacy` |
+| Feedback Firebase project | `feedback.js` `PROJECT` (the `project_id` from `google-services.json`); empty turns the review prompt off | Football All-in-One: `football-all-in-one-8320a` |
+| When the review question appears | app wiring `REVIEW_AFTER`, `reviewProgress()` | 7 finished dailies |
 | ATT prompt text | Info.plist `NSUserTrackingUsageDescription` | see [native-config.md](./references/native-config.md) |
 | Firebase config files | `ios/App/App/GoogleService-Info.plist`, `android/app/google-services.json` | one per app, downloaded from the Firebase console |
 | Android package | the `package` line in both Java files | `com.politecarrot.colorjars` (its folder is named `colourjars`; that doesn't matter) |
@@ -194,10 +201,11 @@ Work through [release-checklist.md](./references/release-checklist.md). It cover
 12. **Run `npm install` after every pull.** `cap sync` silently drops plugins listed in `package.json` that are missing from `node_modules`. Check with `cap ls`.
 13. **After patching a large file, run `node --check`** and grep for duplicate function names. Overlapping edits have corrupted `app.js` before.
 14. **Before a release build**, grep for leftover test settings: `testMode: true`, small `MIN_MILLIS`/`MIN_LEVELS`, test reminder times. One leftover call inside `Reminders.sync()` silently stopped every reminder.
+15. **Never gate reviews.** No custom stars, and never open the store page only for happy players: Apple 5.6.1 and Play policy forbid it. "Enjoying the game?" leads to the store's own sheet (`requestReview()`) or private feedback. Ask once, never at launch or mid-level.
 
 ## Done when
 
-- [ ] `cap ls` lists all 4 plugins on iOS and Android, and both platforms build.
+- [ ] `cap ls` lists all 5 plugins on iOS and Android, and both platforms build.
 - [ ] `npm test` passes, and `node --check` is clean for every module.
 - [ ] On a fresh install, these all work on a device:
   - The consent modal appears after the splash.
@@ -207,4 +215,5 @@ Work through [release-checklist.md](./references/release-checklist.md). It cover
   - An interstitial appears after 3 wins and 2 minutes.
   - A reminder is scheduled, and tapping it opens the daily screen.
   - A test purchase removes ads, and Restore finds it on a second install.
+  - After 7 dailies, "Enjoying the game?" appears once; Yes shows the review sheet (a debug build on iOS, a Play-installed build on Android) and "Not really" feedback arrives in Firestore.
 - [ ] Store-side items in [release-checklist.md](./references/release-checklist.md) are done or handed to the user as a list.

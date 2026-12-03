@@ -26,8 +26,11 @@
  *                        closeOverlay();
  *                        await Ads.maybeShowInterstitial(); // instant unless a preloaded ad shows
  *                        <navigate: next level / calendar / new random>;
- *                        maybeOfferReminder();
+ *                        await maybeOfferReminder();
+ *                        setTimeout(maybeAskReview, 600); // after navigation settles
  *                      };
+ *
+ *   init():            bindReview();   // next to bindStoreAndReminders()
  */
 
 /* ── js/app.js L39: DOM helper ── */
@@ -345,6 +348,93 @@
     $('reminder-offer').hidden = true;
   }
 
+/* ── Football All-in-One js/app.js: review ask and private feedback (references/review-prompt.md) ── */
+  /* ───────── review ask and private feedback (js/feedback.js) ───────── */
+
+  var REVIEW_AFTER = 7;
+
+  /* prefs.reviewAsked: add `reviewAsked: false` to prefs and to loadPrefs()
+     (`if (p.reviewAsked === true) prefs.reviewAsked = true;`). It lives in
+     prefs, not progress, so "Reset progress" never asks a second time. */
+
+  function nativePlatform() {
+    var C = window.Capacitor;
+    return C && C.isNativePlatform && C.isNativePlatform() ? C.getPlatform() : '';
+  }
+
+  /* Daily challenges finished. Per game: Color Match counts solved days;
+     Football All-in-One counts each of its seven daily games. A game with no
+     daily counts finished levels instead (levelsCompleted()). */
+  function reviewProgress() {
+    return Object.keys(progress.daily).length;
+  }
+
+  /* Once per install, back on a menu, never over another dialog or mid-level. */
+  function maybeAskReview() {
+    if (prefs.reviewAsked || !nativePlatform()) return;
+    if (!window.Feedback || !window.Feedback.configured()) return;
+    if (reviewProgress() < REVIEW_AFTER) return;
+    if (document.querySelector('.overlay:not([hidden])')) return;
+    prefs.reviewAsked = true;
+    savePrefs();
+    openModal('review-ask', 'review-yes');
+    track('review_ask', { played: reviewProgress() });
+  }
+
+  /* The store's own sheet. Apple (5.6.1) and Google both forbid custom star
+     prompts and sending only happy players to the store; the OS decides
+     whether the sheet actually appears. */
+  function requestStoreReview() {
+    var C = window.Capacitor;
+    var plugin = C.registerPlugin ? C.registerPlugin('InAppReview') : C.Plugins && C.Plugins.InAppReview;
+    if (plugin) plugin.requestReview().catch(function () {});
+  }
+
+  function openFeedback() {
+    $('feedback-text').value = '';
+    $('feedback-send').disabled = true;
+    $('feedback-note').hidden = true;
+    openModal('feedback', 'feedback-text');
+  }
+
+  async function sendFeedback() {
+    var btn = $('feedback-send');
+    var note = $('feedback-note');
+    var text = $('feedback-text').value.trim();
+    if (!text || !window.Feedback) return;
+    btn.disabled = true;
+    btn.textContent = 'Sending\u2026';
+    var ok = await window.Feedback.send(text, { platform: nativePlatform(), played: reviewProgress() });
+    btn.textContent = 'Send';
+    note.hidden = false;
+    if (ok) {
+      note.textContent = 'Thanks, that goes straight to us.';
+      track('feedback_sent', {});
+      setTimeout(function () { $('feedback').hidden = true; }, 1500);
+      return;
+    }
+    btn.disabled = false;
+    note.textContent = 'That didn\u2019t send. Check your connection and try again.';
+  }
+
+  function bindReview() {
+    $('review-yes').addEventListener('click', function () {
+      $('review-ask').hidden = true;
+      track('review_answer', { enjoying: true });
+      requestStoreReview();
+    });
+    $('review-no').addEventListener('click', function () {
+      $('review-ask').hidden = true;
+      track('review_answer', { enjoying: false });
+      openFeedback();
+    });
+    $('feedback-text').addEventListener('input', function () {
+      $('feedback-send').disabled = !this.value.trim();
+    });
+    $('feedback-send').addEventListener('click', sendFeedback);
+    $('feedback-cancel').addEventListener('click', function () { $('feedback').hidden = true; });
+  }
+
   /* ───────── Remove Ads (js/purchases.js) ───────── */
 
   var REMOVE_ADS_NOTE = 'Pay once, no more ads. Stays removed if you reinstall or change phone.';
@@ -536,6 +626,12 @@
 /* ── js/app.js L2193-2196: inside onKey(): Escape on the reminder offer ── */
     if (!$('reminder-offer').hidden) {
       if (e.key === 'Escape') closeReminderOffer();
+      return;
+    }
+
+/* ── inside onKey(): Escape on the review ask and feedback box ── */
+    if (!$('review-ask').hidden || !$('feedback').hidden) {
+      if (e.key === 'Escape') { $('review-ask').hidden = true; $('feedback').hidden = true; }
       return;
     }
 
