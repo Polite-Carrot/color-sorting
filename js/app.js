@@ -1592,6 +1592,20 @@
     $('overlay').hidden = false;
     next.focus();
 
+    /* The store's own review pop-up (js/review.js decides: 25 puzzles in,
+       not within 90 seconds of an ad, once a month). Over the win card, a
+       beat after it appears so the stars are seen first, and dropped if the
+       player has already moved on. Never mid-level. */
+    reviewedThisWin = false;
+    if (window.Review) {
+      setTimeout(function () {
+        if ($('overlay').hidden || state.game !== g) return;
+        window.Review.noteWin({ solved: statsNow().solved }).then(function (asked) {
+          reviewedThisWin = asked;
+        }).catch(function () {});
+      }, window.REVIEW_CONFIG ? window.REVIEW_CONFIG.review.delayMs : 1200);
+    }
+
     if (stars > 0) {
       var palette = [C.hex(g.target), '#ffc93c', '#ff5d8f'];
       lvl.jars.forEach(function (spec) {
@@ -1633,28 +1647,19 @@
   function closeOverlay() { $('overlay').hidden = true; }
 
   /* Every way forward from the win card ("Next level", "Another one", "Back
-     to the calendar") comes through here, in this order:
-       1. the interstitial, if one is due;
-       2. "Do you like this game?" (js/review.js), only if no ad played just
-          now, and only while the finished board is still behind it, so it
-          never interrupts a level in progress;
-       3. where the button goes;
-       4. the reminder offer, unless the review question was just asked:
-          one question per win is plenty. */
+     to the calendar") comes through here: the interstitial if one is due,
+     then where the button goes, then the reminder offer, unless the store's
+     review pop-up was requested on this win: one question per win is plenty. */
   var leaving = false;
+  var reviewedThisWin = false;
   async function leaveWin(go) {
     if (leaving) return;
     leaving = true;
     try {
       closeOverlay();
-      var adShown = false;
-      try { adShown = await Ads.maybeShowInterstitial(); } catch (e) {}
-      var asked = false;
-      if (window.Review) {
-        try { asked = await window.Review.maybeShow({ solved: statsNow().solved, adJustShown: adShown }); } catch (e) {}
-      }
+      try { await Ads.maybeShowInterstitial(); } catch (e) {}
       go();
-      if (!asked) maybeOfferReminder();
+      if (!reviewedThisWin) maybeOfferReminder();
     } finally {
       leaving = false;
     }
@@ -2042,10 +2047,15 @@
       checkReminderPermission();
     });
     bindStoreAndReminders();
-    if (window.Review) {
-      window.Review.init({
+    if (window.Feedback) {
+      window.Feedback.init({
         context: function () { return { solved: statsNow().solved, levelReached: levelReached() }; },
         track: track
+      });
+      /* Settings closes while the form is up, and comes back after it. */
+      $('settings-feedback').addEventListener('click', function () {
+        $('settings-modal').hidden = true;
+        window.Feedback.open(function () { openModal('settings-modal', 'settings-feedback'); });
       });
     }
     $('settings-close').addEventListener('click', function () {
@@ -2565,8 +2575,8 @@
   }
 
   function onKey(e) {
-    if (window.Review && window.Review.isOpen()) {
-      if (e.key === 'Escape') window.Review.dismiss();
+    if (window.Feedback && window.Feedback.isOpen()) {
+      if (e.key === 'Escape') window.Feedback.dismiss();
       return;
     }
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;

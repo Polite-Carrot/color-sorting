@@ -1235,44 +1235,47 @@ dealing it again.
 picking a jar up, a firmer one for a pour, a warning for a refused move and
 the success pattern for a win. **Vibration** in Settings turns it off.
 
-### "Do you like this game?" and feedback
+### Store review pop-up and feedback
 
-`js/review.js`, with every word, number and ID in `js/review-config.js`.
-After the fifth finished puzzle (any mode), on the way out of the win card and
-before the next level starts, it asks *Do you like Color Match & Merge?*:
+`js/review.js`, with every rule, word and ID in `js/review-config.js`.
 
-- **Yes** opens the store's write-a-review page: the App Store
-  (`apps.apple.com/app/id6805944228?action=write-review`), Google Play
-  (`market://`, falling back to the web listing), or on the website a choice
-  of both. Never asked again.
-- **Not really** opens a feedback form (message required, up to 1000
-  characters; email optional). Sending it writes one document to Firestore's
-  `feedback` collection in project `color-match-88b38`, through the REST API
-  with `fetch` (no Firebase SDK, no bundler). Sent: never asked again.
-  Cancelled: asked again after 30 days. A failed send keeps the text.
-- **Not now**: asked again after 7 days.
+**Review pop-up.** Apple's and Google's own rating pop-up, through
+`@capacitor-community/in-app-review`, requested over the win card (never
+mid-level) when all of these hold:
 
-Never during the first launch, never on the same tap as an interstitial and
-never within 90 seconds of one, never mid-level, and never on the same win as
-the reminder offer. State lives under `colourjars.review.v1`, so Reset
-progress does not make it ask again.
+- at least 25 puzzles finished, all modes together (`review.minPuzzlesSolved`);
+- no interstitial ad in the last 90 seconds (`review.minSecondsAfterAd`);
+- none requested in the last 30 days (`review.minDaysBetween`).
+
+App only; the website never asks. Both stores ration the pop-up themselves
+(Apple shows it at most three times a year, Google keeps its quota private)
+and never say whether it appeared, so a request counts the moment it is
+sent. On iOS it shows every time in a development build, never in TestFlight;
+on Android only in a copy installed from Google Play. The reminder offer is
+skipped on a win that requested a review. State is under
+`colourjars.review.v2`, apart from progress.
+
+**Feedback.** Settings → *Send feedback* opens a form (message required, up
+to 1000 characters; email optional). Sending writes one document to
+Firestore's `feedback` collection in project `color-match-88b38`, through the
+REST API with `fetch` (no Firebase SDK, no bundler), on the apps and the
+website alike. A failed send keeps the text.
 
 `firestore.rules` lets anyone create a well-formed feedback document and
 nothing else: no reads, updates or deletes from the app. Deploy it with
 `firebase deploy --only firestore:rules` (`firebase.json` and `.firebaserc`
 point at the project). Read feedback in the Firebase console.
 
-Debug: `?reviewDebug=1` on localhost opens the prompt at launch;
-`Review.debugShow()`, `Review.state()` and `Review.debugReset()` work from the
-console (Safari or Chrome Web Inspector on a debug build of the app);
-`debug.forceOnNextWin` in the config shows it after the next win. Tests are
-in `test/review.test.js`.
+Debug, from Safari Web Inspector or `chrome://inspect` on a debug build:
+`Review.debugShow()` requests the pop-up now, `Review.state()` says why it
+would or would not ask after a win, `Review.debugReset()` forgets the last
+request. `debug.forceOnNextWin` in the config requests it after the next win.
+Tests are in `test/review.test.js`.
 
-This replaced an automatic store-rating sheet (`js/rate.js`), so players are
-asked once, not twice. `@capacitor/app` (app version) and `@capacitor/device`
-(phone model, OS version) were added for the feedback details; the App
-plugin's back-button handler is switched off in `capacitor.config.js` so
-Android's back button behaves as before.
+`@capacitor/app` (app version) and `@capacitor/device` (phone model, OS
+version) supply the feedback details; the App plugin's back-button handler is
+switched off in `capacitor.config.js` so Android's back button behaves as
+before.
 
 ### Ads when the shared package is missing
 

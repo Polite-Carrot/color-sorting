@@ -1,10 +1,8 @@
 "use strict";
 /* ═══════════════════════════════════════════════════════════════════════
- * "Do you like this game?" — every setting in one place.
- *
- * Copy, store IDs, Firebase details, timing and the debug switch for the
- * review prompt and the feedback form (js/review.js) all live here, and
- * nowhere else. Change a word or a number here; nothing else needs touching.
+ * Store review pop-up and the Settings feedback form: every setting in one
+ * place. js/review.js reads this; nothing else needs touching to change a
+ * rule, a word or an ID.
  *
  * Nothing secret is in this file. The Firebase values are the standard
  * public client config (the same ones inside GoogleService-Info.plist and
@@ -19,17 +17,23 @@ window.REVIEW_CONFIG = {
      feedback from several games and still tell them apart. */
   gameId: "color-match-merge",
 
-  /* ── Store pages ──────────────────────────────────────────────────── */
-  /* App Store ID of Color Match & Merge (checked against Apple's lookup
-     API: com.politecarrot.colorjars). */
-  iosAppId: "6805944228",
-  /* Play Store package name (applicationId in android/app/build.gradle). */
-  androidPackage: "com.politecarrot.colorjars",
-  /* The website build: show the two store links after "Yes". Set to false
-     to never show the prompt on the web at all. */
-  showOnWeb: true,
+  /* ── Store review pop-up ──────────────────────────────────────────── */
+  /* Apple's and Google's own rating pop-up (@capacitor-community/in-app-
+     review). App only: the website never asks. */
+  review: {
+    /* Puzzles finished, all modes together (Sort Colors, Merge Colors,
+       Daily, Random). 25 = the first request comes on the 25th win. */
+    minPuzzlesSolved: 25,
+    /* Never within this many seconds of an interstitial ad finishing. */
+    minSecondsAfterAd: 90,
+    /* Once a month at most: after a request, wait this many days. */
+    minDaysBetween: 30,
+    /* How long the win card is on screen before the pop-up is requested,
+       so the stars are seen first. */
+    delayMs: 1200,
+  },
 
-  /* ── Firebase (Firestore REST API) ────────────────────────────────── */
+  /* ── Firebase (Firestore REST API), for the feedback form ─────────── */
   firebase: {
     projectId: "color-match-88b38",
     collection: "feedback",
@@ -47,30 +51,7 @@ window.REVIEW_CONFIG = {
     timeoutMs: 15000,
   },
 
-  /* ── When to ask ──────────────────────────────────────────────────── */
-  trigger: {
-    /* Puzzles finished, all modes together (Sort Colors, Merge Colors,
-       Daily, Random). 5 = after the fifth puzzle. */
-    minPuzzlesSolved: 5,
-    /* Launches of the game before it may ask. 2 = never during the very
-       first session, however quickly the puzzles above are done. */
-    minLaunches: 2,
-    /* Never within this many seconds of an interstitial ad finishing. */
-    minSecondsAfterAd: 90,
-  },
-
-  /* ── How often ────────────────────────────────────────────────────── */
-  frequency: {
-    /* After "No" followed by Cancel on the feedback form, or a prompt that
-       was closed without an answer: wait this long before asking again. */
-    minDaysBetween: 30,
-    /* After "Not now". */
-    notNowDays: 7,
-    /* After "Yes", or after feedback is sent, it never asks again. That is
-       not a setting: asking somebody who already answered is never wanted. */
-  },
-
-  /* ── Feedback form ────────────────────────────────────────────────── */
+  /* ── Feedback form (Settings → Send feedback) ─────────────────────── */
   feedback: {
     maxLength: 1000,   /* firestore.rules enforces the same limit */
     emailMaxLength: 254,
@@ -78,33 +59,19 @@ window.REVIEW_CONFIG = {
 
   /* ── Debug ────────────────────────────────────────────────────────── */
   debug: {
-    /* Development only. true = show the prompt after the very next win,
-       ignoring every rule above. Never ship with this true. */
+    /* Development only. true = request the review pop-up after the very
+       next win, ignoring the rules above. Never ship with this true. */
     forceOnNextWin: false,
-    /* ?reviewDebug=1 in the address bar opens the prompt at launch. Only on
-       these hosts, so the live website ignores it. */
-    urlParam: "reviewDebug",
-    urlHosts: ["localhost", "127.0.0.1", "[::1]", ""],
   },
 
   /* ── Words ────────────────────────────────────────────────────────── */
   /* {game} is replaced with gameName above. */
   copy: {
-    askTitle: "Do you like {game}?",
-    askLine: "",
-    yes: "Yes!",
-    no: "Not really",
-    notNow: "Not now",
+    settingsRow: "Send feedback",
+    settingsButton: "Write…",
 
-    /* The website, after "Yes": both store links. */
-    webStoresTitle: "Thank you!",
-    webStoresLine: "A rating on your app store helps more people find the game.",
-    appStoreLink: "Rate on the App Store",
-    playStoreLink: "Rate on Google Play",
-    close: "Close",
-
-    feedbackTitle: "Help us make it better",
-    feedbackLine: "What would make the game more fun? We read every message.",
+    feedbackTitle: "Send us feedback",
+    feedbackLine: "Ideas, bugs, a level that is too hard? We read every message.",
     messageLabel: "Your feedback",
     messagePlaceholder: "Tell us what you think…",
     emailLabel: "Email (optional, only if you would like a reply)",
@@ -120,5 +87,6 @@ window.REVIEW_CONFIG = {
 
     thanksTitle: "Thanks!",
     thanksLine: "Your feedback has been sent. It really helps.",
+    close: "Close",
   },
 };

@@ -3,90 +3,85 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 
-/* js/review.js decides when to ask and builds the Firestore request. Its
-   dialogs need a page (tested in a browser); its rules do not. */
+/* js/review.js: when the store's review pop-up is requested, and the
+   Firestore request the feedback form sends. The form's dialog needs a page
+   (tested in a browser); these do not. */
 const DAY = 86400000;
 
-function load({ stored, platform = 'ios', native = true, now = Date.now(), lastAdAt = 0, config } = {}) {
-  const storage = new Map(stored ? [['colourjars.review.v1', JSON.stringify(stored)]] : []);
+function load({ stored, platform = 'ios', native = true, now = Date.now(), lastAdAt = 0, config, plugin } = {}) {
+  const storage = new Map(stored ? [['colourjars.review.v2', JSON.stringify(stored)]] : []);
   let clock = now;
+  const calls = [];
   const RealDate = Date;
   class FakeDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(clock); } static now() { return clock; } }
   const context = vm.createContext({
     console: { warn() {} }, Date: FakeDate, JSON, Math, Promise, String, Number, RegExp,
     Store: { read: k => (storage.has(k) ? storage.get(k) : null), write: (k, v) => { storage.set(k, v); return true; } },
-    Capacitor: { isNativePlatform: () => native, getPlatform: () => platform },
+    Capacitor: {
+      isNativePlatform: () => native, getPlatform: () => platform,
+      registerPlugin: name => ({ requestReview: async () => { calls.push(name); if (plugin && plugin.fail) throw new Error('x'); } }),
+    },
     Ads: { lastAdAt: () => lastAdAt },
     crypto: { getRandomValues: a => { for (let i = 0; i < a.length; i++) a[i] = (i * 37) % 256; return a; } },
-    location: { hostname: 'colormatch.politecarrot.com', search: '' },
   });
   context.window = context;
   vm.runInContext(fs.readFileSync('js/review-config.js', 'utf8'), context);
   if (config) config(context.REVIEW_CONFIG);
   vm.runInContext(fs.readFileSync('js/review.js', 'utf8'), context);
-  return { R: context.Review, C: context.REVIEW_CONFIG, storage, tick: ms => { clock += ms; },
-    saved: () => JSON.parse(storage.get('colourjars.review.v1')) };
+  return { R: context.Review, F: context.Feedback, calls, tick: ms => { clock += ms; },
+    saved: () => JSON.parse(storage.get('colourjars.review.v2') || 'null') };
 }
-const READY = { solved: 5 };
 
-test('never during the first launch, even after five puzzles', () => {
+test('first request on the 25th puzzle, not before', async () => {
   const f = load();
-  assert.equal(f.saved().launches, 1);
-  assert.equal(f.R._blockedBy(READY, Date.now()), 'first-launch');
+  assert.equal(await f.R.noteWin({ solved: 24 }), false);
+  assert.equal(f.calls.length, 0);
+  assert.equal(await f.R.noteWin({ solved: 25 }), true);
+  assert.deepEqual(f.calls, ['InAppReview']);
+  assert.equal(f.saved().requests, 1);
 });
 
-test('second launch, fifth puzzle: asks; fourth puzzle: does not', () => {
-  const f = load({ stored: { launches: 1 } });
-  assert.equal(f.R._blockedBy({ solved: 4 }, Date.now()), 'too-early');
-  assert.equal(f.R._blockedBy(READY, Date.now()), '');
-});
-
-test('never straight after an ad', () => {
+test('never within 90 seconds of an ad', () => {
   const now = Date.now();
-  assert.equal(load({ stored: { launches: 1 } }).R._blockedBy({ solved: 9, adJustShown: true }, now), 'ad');
-  assert.equal(load({ stored: { launches: 1 }, now, lastAdAt: now - 30 * 1000 }).R._blockedBy(READY, now), 'ad');
-  assert.equal(load({ stored: { launches: 1 }, now, lastAdAt: now - 120 * 1000 }).R._blockedBy(READY, now), '');
+  assert.equal(load({ now, lastAdAt: now - 30 * 1000 }).R._blockedBy({ solved: 30 }, now), 'ad');
+  assert.equal(load({ now, lastAdAt: now - 89 * 1000 }).R._blockedBy({ solved: 30 }, now), 'ad');
+  assert.equal(load({ now, lastAdAt: now - 91 * 1000 }).R._blockedBy({ solved: 30 }, now), '');
 });
 
-test('after Yes or sent feedback it never asks again', () => {
-  for (const outcome of ['yes', 'feedback']) {
-    const f = load({ stored: { launches: 9, done: true, outcome } });
-    assert.equal(f.R._blockedBy({ solved: 999 }, Date.now() + 5000 * DAY), 'answered');
-  }
+test('once a month at most', async () => {
+  const f = load();
+  assert.equal(await f.R.noteWin({ solved: 25 }), true);
+  assert.equal(await f.R.noteWin({ solved: 26 }), false, 'next win');
+  f.tick(29 * DAY);
+  assert.equal(await f.R.noteWin({ solved: 60 }), false, '29 days on');
+  f.tick(1 * DAY + 1000);
+  assert.equal(await f.R.noteWin({ solved: 61 }), true, '30 days on');
+  assert.equal(f.calls.length, 2);
 });
 
-test('Not now waits 7 days; No and Cancel wait 30', () => {
-  const now = Date.now();
-  let f = load({ stored: { launches: 3, nextAt: now + 7 * DAY, outcome: 'not-now' }, now });
-  assert.equal(f.R._blockedBy(READY, now + 6 * DAY), 'waiting');
-  assert.equal(f.R._blockedBy(READY, now + 7 * DAY + 1), '');
-  f = load({ stored: { launches: 3, nextAt: now + 30 * DAY, outcome: 'shown' }, now });
-  assert.equal(f.R._blockedBy(READY, now + 29 * DAY), 'waiting');
-  assert.equal(f.R._blockedBy(READY, now + 30 * DAY + 1), '');
+test('a request that throws still counts, so it is not retried on the next win', async () => {
+  const f = load({ plugin: { fail: true } });
+  assert.equal(await f.R.noteWin({ solved: 25 }), false);
+  assert.equal(await f.R.noteWin({ solved: 26 }), false);
+  assert.equal(f.calls.length, 1);
 });
 
-test('every threshold is read from the config', () => {
-  const f = load({ stored: { launches: 1 }, config: c => { c.trigger.minPuzzlesSolved = 12; } });
-  assert.equal(f.R._blockedBy({ solved: 11 }, Date.now()), 'too-early');
-  assert.equal(f.R._blockedBy({ solved: 12 }, Date.now()), '');
-  const w = load({ native: false, platform: 'web', stored: { launches: 5 }, config: c => { c.showOnWeb = false; } });
-  assert.equal(w.R._blockedBy(READY, Date.now()), 'web');
+test('never on the website', async () => {
+  const f = load({ native: false, platform: 'web' });
+  assert.equal(await f.R.noteWin({ solved: 500 }), false);
+  assert.equal(f.calls.length, 0);
 });
 
-test('debug.forceOnNextWin ignores every rule', () => {
-  const f = load({ stored: { launches: 0, done: true }, config: c => { c.debug.forceOnNextWin = true; } });
-  assert.equal(f.R._blockedBy({ solved: 0 }, Date.now()), '');
+test('every rule is read from the config, and the debug switch overrides them once', async () => {
+  const c = load({ config: c => { c.review.minPuzzlesSolved = 10; c.review.minDaysBetween = 7; } });
+  assert.equal(c.R._blockedBy({ solved: 10 }, Date.now()), '');
+  const d = load({ stored: { lastAt: Date.now(), requests: 1 }, config: c => { c.debug.forceOnNextWin = true; } });
+  assert.equal(await d.R.noteWin({ solved: 0 }), true);
+  assert.equal(await d.R.noteWin({ solved: 0 }), false, 'once per launch');
 });
 
-test('store links use the configured IDs', () => {
-  const u = load().R._storeUrls();
-  assert.equal(u.ios, 'https://apps.apple.com/app/id6805944228?action=write-review');
-  assert.equal(u.android, 'market://details?id=com.politecarrot.colorjars');
-  assert.equal(u.androidWeb, 'https://play.google.com/store/apps/details?id=com.politecarrot.colorjars');
-});
-
-test('the Firestore request creates one feedback document with a server timestamp', () => {
-  const r = load({ platform: 'android' }).R._buildRequest('Too hard after level 40', null,
+test('the feedback request creates one document with a server timestamp', () => {
+  const r = load({ platform: 'android' }).F._buildRequest('Too hard after level 40', null,
     { platform: 'android', appVersion: '1.1.1 (18)', osVersion: 'Android 14', deviceModel: 'Google Pixel 8', locale: 'en-GB' },
     { levelReached: 41 });
   assert.match(r.url, /^https:\/\/firestore\.googleapis\.com\/v1\/projects\/color-match-88b38\/databases\/\(default\)\/documents:commit\?key=AIzaSyBGG/);
@@ -99,6 +94,5 @@ test('the Firestore request creates one feedback document with a server timestam
   assert.equal(JSON.stringify(f.email), '{"nullValue":null}');
   assert.equal(f.gameId.stringValue, 'color-match-merge');
   assert.equal(f.levelReached.integerValue, '41');
-  assert.equal(f.platform.stringValue, 'android');
   assert.equal(Object.keys(f).sort().join(), 'appVersion,deviceModel,email,gameId,levelReached,locale,message,osVersion,platform');
 });

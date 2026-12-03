@@ -1446,26 +1446,9 @@ body.cb-assist .band span { visibility: visible; }
 .win-trophy[hidden] { display: none; }
 .win-trophy small { display: block; font: 600 13px/1.3 inherit; font-family: inherit; opacity: .8; }
 
-/* ───────── "Do you like this game?" and the feedback form ───────── */
+/* ───────── the feedback form (Settings → Send feedback) ───────── */
 
-.review .modal { text-align: center; }
 .review .modal--wide { text-align: left; }
-.review__mark { padding-top: 0; margin-bottom: 16px; }
-.review__mark span { width: 20px; height: 29px; }
-/* "Not now" is the quiet way out: smaller, no box, under the two answers. */
-.review__later {
-  display: block;
-  margin: 12px auto 0;
-  padding: 6px 14px;
-  border-color: transparent;
-  background: none;
-  box-shadow: none;
-  font-size: 14px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.review__later:hover:not(:disabled) { background: none; color: var(--ink); }
-.review .modal__actions--stack .btn { text-decoration: none; text-align: center; }
 .review__thanks { text-align: center; }
 .review__tick {
   display: grid;
