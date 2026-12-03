@@ -1,16 +1,22 @@
 "use strict";
 /* Two things, both configured in js/review-config.js:
  *
- * 1. window.Review: the store's own rating pop-up (StoreKit on iOS, Play
- *    In-App Review on Android, through @capacitor-community/in-app-review).
- *    Requested from the win card, never mid-level, when ALL of these hold:
- *      - at least review.minPuzzlesSolved puzzles finished (25: the first
- *        request comes on the 25th win);
- *      - no interstitial ad finished in the last review.minSecondsAfterAd;
- *      - none requested in the last review.minDaysBetween days (a month).
- *    App only; the website never asks. Apple and Google ration the pop-up
- *    themselves (Apple: three times a year) and never say whether it
- *    appeared, so a request is counted as made the moment it is sent.
+ * 1. window.Review: the stores' own rating pop-up (Apple's StoreKit sheet,
+ *    Google Play's in-app review card) through @capacitor-community/in-app-
+ *    review, and nothing else: no question of ours before it, no stars, never
+ *    the store page. It is asked for once the player is back on a calm screen
+ *    (menu, level list, calendar) after leaving a result screen, when:
+ *      - the game just finished was at least the review.minGamesFinished-th
+ *        (15), all modes together;
+ *      - the app has been opened at least review.minLaunches times (never on
+ *        the first launch);
+ *      - no other card (the reminder offer, an interstitial ad) came up on
+ *        the way from that result screen: then it waits for the next game;
+ *      - no interstitial finished in the last review.minSecondsAfterAd (90);
+ *      - it has not asked in the last review.minDaysBetween days (30).
+ *    Never mid-level, never over the result screen or any other dialog,
+ *    never on the website. Neither store says whether the pop-up showed, so
+ *    there is no "answered" state: only when it last asked.
  *
  * 2. window.Feedback: Settings → Send feedback. A message (required, up to
  *    feedback.maxLength) and an optional email, written to Firestore's
@@ -20,8 +26,8 @@
  *    checks. Device details come from @capacitor/device and @capacitor/app
  *    in the apps and from the browser on the website.
  *
- * Review state is kept under colourjars.review.v2, apart from progress, so
- * "Reset progress" does not make it ask again. */
+ * Review state (launch count, when it last asked) is kept under
+ * colourjars.review.v2, apart from progress, so "Reset progress" leaves it. */
 
 (function () {
   var CFG = window.REVIEW_CONFIG;
@@ -61,61 +67,100 @@
 
   /* ═════════ 1. the store's review pop-up ═════════ */
 
-  function read() {
-    var m = { lastAt: 0, requests: 0 };
+  /* Stored: { launches, lastAt, requests }. Anything missing, mangled or
+     impossible (a negative count, a time in the future) is read as "never",
+     so broken storage can delay the pop-up but never block it for good. */
+  function read(now) {
+    var m = { launches: 0, lastAt: 0, requests: 0 };
     try {
       var raw = window.Store && window.Store.read(KEY);
-      if (raw) {
-        var v = JSON.parse(raw);
-        if (typeof v.lastAt === "number") m.lastAt = v.lastAt;
-        if (typeof v.requests === "number") m.requests = v.requests;
+      var v = raw ? JSON.parse(raw) : null;
+      if (v && typeof v === "object") {
+        if (isCount(v.launches)) m.launches = v.launches;
+        if (isCount(v.requests)) m.requests = v.requests;
+        if (isCount(v.lastAt) && v.lastAt <= now + DAY) m.lastAt = v.lastAt;
       }
     } catch (e) {}
     return m;
   }
-  var mem = read();
+  function isCount(n) { return typeof n === "number" && isFinite(n) && n >= 0; }
   function write() {
     try { window.Store.write(KEY, JSON.stringify(mem)); } catch (e) {}
   }
+
+  var mem = read(Date.now());
+  mem.launches += 1;   /* this file runs once per launch */
+  write();
+
+  var R = CFG.review;
+  /* A finished game that may lead to the pop-up, until the player starts
+     another level or another card comes up first. */
+  var pending = !!R.debugForce;
+  var held = false;    /* app.js is still deciding what follows a result screen */
+  var calmTimer = null;
+  var forcedOnce = false;
+  var isCalm = function () { return false; };
 
   function lastAdAt() {
     try { return (window.Ads && window.Ads.lastAdAt && window.Ads.lastAdAt()) || 0; }
     catch (e) { return 0; }
   }
 
-  var forcedOnce = false;
-  /* ctx: { solved }. The reason it would not ask, or "" when it would. */
-  function blockedBy(ctx, now) {
-    ctx = ctx || {};
-    var R = CFG.review;
+  /* The reason it would not ask right now, or "" when it would. Whether the
+     screen is calm is app.js's call (isCalm), checked separately. */
+  function blockedBy(now) {
     if (platform() === "web") return "web";
-    if (CFG.debug && CFG.debug.forceOnNextWin && !forcedOnce) return "";
-    if ((ctx.solved || 0) < R.minPuzzlesSolved) return "too-early";
+    if (!pending) return "no-finished-game";
+    if (R.debugForce && !forcedOnce) return "";
+    if (mem.launches < R.minLaunches) return "first-launch";
     var ad = lastAdAt();
     if (ad && now - ad < R.minSecondsAfterAd * 1000) return "ad";
     if (mem.lastAt && now - mem.lastAt < R.minDaysBetween * DAY) return "waiting";
     return "";
   }
 
-  async function request(source) {
+  /* A game was just finished; solved counts it. */
+  function noteGameFinished(solved) {
+    pending = (solved || 0) >= R.minGamesFinished;
+  }
+  /* A level started, or a card other than ours came up: the moment has
+     passed, wait for the next finished game. */
+  function cancel() {
+    pending = false;
+    clearTimeout(calmTimer);
+  }
+  function hold(on) { held = !!on; if (held) clearTimeout(calmTimer); }
+
+  /* app.js calls this whenever the player may have reached a calm screen. */
+  function atCalm() {
+    clearTimeout(calmTimer);
+    if (!pending || held || platform() === "web") return;
+    calmTimer = setTimeout(function () {
+      if (held || !isCalm()) return;
+      var now = Date.now();
+      var why = blockedBy(now);
+      if (why) {
+        /* Inside the 30 days, every later game would be refused too. */
+        if (why === "waiting" || why === "first-launch") pending = false;
+        return;
+      }
+      request();
+    }, R.calmDelayMs);
+  }
+
+  async function request() {
     var IR = plugin("InAppReview");
     if (!IR || !IR.requestReview) return false;
-    /* Recorded before the call: if it throws, asking again on the very next
-       win would be worse than having asked once fewer. */
+    pending = false;
+    if (R.debugForce) forcedOnce = true;
+    /* Recorded before the call: if it throws, asking again at the next calm
+       moment would be worse than having asked once fewer. */
     mem.lastAt = Date.now();
     mem.requests += 1;
     write();
-    hooks.track("review_request", { source: source, times: mem.requests });
+    hooks.track("review_prompt", { action: "requested" });
     try { await IR.requestReview(); } catch (e) { return false; }
     return true;
-  }
-
-  /* Called by app.js when the win card is up. Resolves to true if the pop-up
-   * was requested. */
-  function noteWin(ctx) {
-    if (blockedBy(ctx, Date.now())) return Promise.resolve(false);
-    if (CFG.debug && CFG.debug.forceOnNextWin) forcedOnce = true;
-    return request("win");
   }
 
   /* ═════════ 2. the feedback form ═════════ */
@@ -356,16 +401,37 @@
   }
 
   window.Review = {
-    noteWin: noteWin,
-    /* Debug, from Safari Web Inspector or chrome://inspect on a debug build:
-         Review.debugShow()   request the pop-up now
-         Review.state()       why it would or would not ask after a win
-         Review.debugReset()  forget the last request */
-    debugShow: function () { return request("debug"); },
-    debugReset: function () { mem = { lastAt: 0, requests: 0 }; write(); return mem; },
-    state: function () {
-      return { stored: JSON.parse(JSON.stringify(mem)), afterNextWin: blockedBy(hooks.context(), Date.now()) || "would ask", platform: platform() };
+    /* opts: { isCalm: fn -> bool, track: fn(name, params) } */
+    init: function (opts) {
+      opts = opts || {};
+      if (opts.isCalm) isCalm = opts.isCalm;
+      if (opts.track) hooks.track = opts.track;
+      /* debugForce asks at the first calm moment, and the first one is the
+         menu at launch, reached without any screen change: look for it
+         once a second until the splash and first-run dialogs are gone. */
+      if (R.debugForce && platform() !== "web") {
+        var tries = 0;
+        var poll = setInterval(function () {
+          if (forcedOnce || ++tries > 120) { clearInterval(poll); return; }
+          if (!held && isCalm()) { clearInterval(poll); atCalm(); }
+        }, 1000);
+      }
     },
+    noteGameFinished: noteGameFinished,
+    noteLevelStart: cancel,
+    noteOtherCard: cancel,
+    hold: hold,
+    atCalm: atCalm,
+    /* Debug, from Safari Web Inspector or chrome://inspect on a debug build:
+         Review.state()       why it would or would not ask now
+         Review.debugShow()   ask now, whatever the rules say
+         Review.debugReset()  forget when it last asked */
+    state: function () {
+      return { stored: JSON.parse(JSON.stringify(mem)), pending: pending, held: held,
+        calm: isCalm(), now: blockedBy(Date.now()) || "would ask", platform: platform() };
+    },
+    debugShow: function () { pending = true; return request(); },
+    debugReset: function () { mem.lastAt = 0; mem.requests = 0; write(); return mem; },
     _blockedBy: blockedBy,
   };
 

@@ -362,6 +362,7 @@
     if (which === 'daily') renderDaily();
     if (which === 'random') renderRandom();
     if (which === 'game') fitBoard();
+    if (which !== 'game' && window.Review) window.Review.atCalm();
   }
 
   /* Scrolling stays in CSS only as a fallback below this floor. */
@@ -656,6 +657,7 @@
       jars: level.jars.length
     });
     state.game = new window.Engine.Game(level);
+    if (window.Review) window.Review.noteLevelStart();
     state.log = [];
     state.resumedIdle = false;
     state.hintsLeft = hintAllowance(state.game.par);
@@ -1511,6 +1513,7 @@
     }
     save();
     state.newTrophies = Stats.newlyEarned(before, statsNow());
+    if (window.Review) window.Review.noteGameFinished(statsNow().solved);
     state.newTrophies.forEach(function (t) { track('trophy_earned', { trophy: t.id }); });
     renderHome();
   }
@@ -1592,20 +1595,6 @@
     $('overlay').hidden = false;
     next.focus();
 
-    /* The store's own review pop-up (js/review.js decides: 25 puzzles in,
-       not within 90 seconds of an ad, once a month). Over the win card, a
-       beat after it appears so the stars are seen first, and dropped if the
-       player has already moved on. Never mid-level. */
-    reviewedThisWin = false;
-    if (window.Review) {
-      setTimeout(function () {
-        if ($('overlay').hidden || state.game !== g) return;
-        window.Review.noteWin({ solved: statsNow().solved }).then(function (asked) {
-          reviewedThisWin = asked;
-        }).catch(function () {});
-      }, window.REVIEW_CONFIG ? window.REVIEW_CONFIG.review.delayMs : 1200);
-    }
-
     if (stars > 0) {
       var palette = [C.hex(g.target), '#ffc93c', '#ff5d8f'];
       lvl.jars.forEach(function (spec) {
@@ -1648,21 +1637,42 @@
 
   /* Every way forward from the win card ("Next level", "Another one", "Back
      to the calendar") comes through here: the interstitial if one is due,
-     then where the button goes, then the reminder offer, unless the store's
-     review pop-up was requested on this win: one question per win is plenty. */
+     then where the button goes, then the reminder offer. The store's review
+     pop-up (js/review.js) is held until all of that is settled, and is
+     dropped for this game if the ad or the reminder offer came up: never
+     straight after another card. Only then, if the button led to a calm
+     screen, may it ask. */
   var leaving = false;
-  var reviewedThisWin = false;
   async function leaveWin(go) {
     if (leaving) return;
     leaving = true;
+    var R = window.Review;
+    if (R) R.hold(true);
     try {
       closeOverlay();
-      try { await Ads.maybeShowInterstitial(); } catch (e) {}
+      var adShown = false;
+      try { adShown = await Ads.maybeShowInterstitial(); } catch (e) {}
+      if (adShown && R) R.noteOtherCard();
       go();
-      if (!reviewedThisWin) maybeOfferReminder();
+      try { await maybeOfferReminder(); } catch (e) {}
     } finally {
       leaving = false;
+      if (R) { R.hold(false); R.atCalm(); }
     }
+  }
+
+  /* Where the store's review pop-up may appear: the menu and the lists,
+     with nothing open over them. Not the board, not the result screen, not
+     under any dialog, not while the splash is up or the app is hidden. */
+  var CALM_SCREENS = ['home', 'levels', 'daily', 'random'];
+  function isCalm() {
+    if (document.getElementById('boot')) return false;
+    if (document.visibilityState === 'hidden') return false;
+    if (document.querySelector('.overlay:not([hidden])')) return false;
+    for (var i = 0; i < CALM_SCREENS.length; i++) {
+      if ($('screen-' + CALM_SCREENS[i]).classList.contains('is-active')) return true;
+    }
+    return false;
   }
 
   /* The furthest campaign level finished, in whichever game is further on.
@@ -2047,6 +2057,7 @@
       checkReminderPermission();
     });
     bindStoreAndReminders();
+    if (window.Review) window.Review.init({ isCalm: isCalm, track: track });
     if (window.Feedback) {
       window.Feedback.init({
         context: function () { return { solved: statsNow().solved, levelReached: levelReached() }; },
@@ -2370,6 +2381,8 @@
     lead.hidden = daily;
     lead.textContent = daily ? '' : levelsCompleted() + ' puzzles solved, nice work! There is also a new Daily Puzzle every day.';
     $('reminder-offer-time').textContent = hourLabel(R.state().hour);
+    /* Another card after this game: the review pop-up waits for the next. */
+    if (window.Review) window.Review.noteOtherCard();
     openModal('reminder-offer', 'reminder-offer-yes');
     track('reminder_offer', { from: daily ? 'daily' : 'levels' });
   }

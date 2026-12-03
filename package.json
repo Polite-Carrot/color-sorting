@@ -9,7 +9,7 @@
     "sync": "node sync-web.js && cap sync"
   },
   "dependencies": {
-    "@capacitor-community/in-app-review": "^8.0.0",
+    "@capacitor-community/in-app-review": "8.0.0",
     "@capacitor-firebase/analytics": "^8.5.1",
     "@capacitor/android": "^8.5.0",
     "@capacitor/app": "^8.1.2",

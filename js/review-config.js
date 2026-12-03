@@ -1,7 +1,7 @@
 "use strict";
 /* ═══════════════════════════════════════════════════════════════════════
  * Store review pop-up and the Settings feedback form: every setting in one
- * place. js/review.js reads this; nothing else needs touching to change a
+ * place (the review numbers are all in the `review` block below). js/review.js reads this; nothing else needs touching to change a
  * rule, a word or an ID.
  *
  * Nothing secret is in this file. The Firebase values are the standard
@@ -18,19 +18,30 @@ window.REVIEW_CONFIG = {
   gameId: "color-match-merge",
 
   /* ── Store review pop-up ──────────────────────────────────────────── */
-  /* Apple's and Google's own rating pop-up (@capacitor-community/in-app-
-     review). App only: the website never asks. */
+  /* The stores' own pop-up and nothing else (@capacitor-community/in-app-
+     review): Apple's StoreKit sheet, Google Play's in-app review card. No
+     question of ours comes before it, and it never opens the store page:
+     Apple guideline 5.6.1 and Google's In-App Review rules forbid both.
+     App only; the website never asks. */
   review: {
-    /* Puzzles finished, all modes together (Sort Colors, Merge Colors,
-       Daily, Random). 25 = the first request comes on the 25th win. */
-    minPuzzlesSolved: 25,
+    /* Games finished, all modes together (Sort Colors, Merge Colors, Daily,
+       Random). 15 = it may ask after the 15th, and after any later one. */
+    minGamesFinished: 15,
+    /* Launches of the app, this one included. 2 = never on the first. */
+    minLaunches: 2,
+    /* At most once in this many days. Apple adds its own limit (3 times in
+       365 days) and Google an unpublished quota; neither says whether the
+       pop-up showed, so all the game remembers is when it last asked. */
+    minDaysBetween: 30,
     /* Never within this many seconds of an interstitial ad finishing. */
     minSecondsAfterAd: 90,
-    /* Once a month at most: after a request, wait this many days. */
-    minDaysBetween: 30,
-    /* How long the win card is on screen before the pop-up is requested,
-       so the stars are seen first. */
-    delayMs: 1200,
+    /* Once the player is back on a calm screen, wait this long and check it
+       is still calm before asking. */
+    calmDelayMs: 800,
+    /* Testing only: ask at the first calm moment of every launch, ignoring
+       the numbers above, so a build run from Xcode or Android Studio shows
+       the sheet. Never ship with this true. */
+    debugForce: false,
   },
 
   /* ── Firebase (Firestore REST API), for the feedback form ─────────── */
@@ -55,13 +66,6 @@ window.REVIEW_CONFIG = {
   feedback: {
     maxLength: 1000,   /* firestore.rules enforces the same limit */
     emailMaxLength: 254,
-  },
-
-  /* ── Debug ────────────────────────────────────────────────────────── */
-  debug: {
-    /* Development only. true = request the review pop-up after the very
-       next win, ignoring the rules above. Never ship with this true. */
-    forceOnNextWin: false,
   },
 
   /* ── Words ────────────────────────────────────────────────────────── */

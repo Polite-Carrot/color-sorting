@@ -1239,21 +1239,49 @@ the success pattern for a win. **Vibration** in Settings turns it off.
 
 `js/review.js`, with every rule, word and ID in `js/review-config.js`.
 
-**Review pop-up.** Apple's and Google's own rating pop-up, through
-`@capacitor-community/in-app-review`, requested over the win card (never
-mid-level) when all of these hold:
+**Review pop-up.** The stores' own pop-up and nothing else, through
+`@capacitor-community/in-app-review` **8.0.0** (pinned exactly):
+`InAppReview.requestReview()` shows Apple's StoreKit sheet or Google Play's
+in-app review card. No question of ours comes first, there are no stars of
+ours, and it never opens the store page: Apple guideline 5.6.1 and Google's
+In-App Review rules forbid all three.
 
-- at least 25 puzzles finished, all modes together (`review.minPuzzlesSolved`);
-- no interstitial ad in the last 90 seconds (`review.minSecondsAfterAd`);
-- none requested in the last 30 days (`review.minDaysBetween`).
+It is asked for once the player is back on a calm screen (the menu, a level
+list, the daily calendar, the random-puzzle screen, with no dialog open) after
+leaving a result screen, when:
 
-App only; the website never asks. Both stores ration the pop-up themselves
-(Apple shows it at most three times a year, Google keeps its quota private)
-and never say whether it appeared, so a request counts the moment it is
-sent. On iOS it shows every time in a development build, never in TestFlight;
-on Android only in a copy installed from Google Play. The reminder offer is
-skipped on a win that requested a review. State is under
-`colourjars.review.v2`, apart from progress.
+- the game just finished was at least the 15th, all modes together
+  (`review.minGamesFinished`);
+- the app has been opened at least twice (`review.minLaunches`);
+- nothing else came up on the way from that result screen: if the
+  interstitial or the reminder offer appeared, it waits for the next game,
+  and "Next level" (straight into another level) waits too;
+- no interstitial finished in the last 90 seconds (`review.minSecondsAfterAd`);
+- it has not asked in the last 30 days (`review.minDaysBetween`).
+
+Never mid-level, never over the result screen, never on the website. Apple
+adds its own limit (3 times in 365 days) and Google an unpublished quota;
+neither tells the app whether the pop-up showed or what the rating was, so
+the game only remembers when it last asked (`colourjars.review.v2`: launch
+count and last-asked time, outside progress; broken values read as "never").
+One analytics event, `review_prompt {action: 'requested'}`, through the usual
+consent-aware `track()`.
+
+Testing: a build run from Xcode shows the sheet every time but cannot submit;
+**TestFlight never shows it**; Android shows it only in a build installed from
+Google Play (an internal testing track works), never a sideloaded or debug
+build. `review.debugForce: true` in `js/review-config.js` asks at the first
+calm moment of every launch, for a build run from Xcode or Android Studio;
+never ship it true. From Safari Web Inspector or `chrome://inspect`:
+`Review.state()` says why it would or would not ask, `Review.debugShow()` asks
+now, `Review.debugReset()` forgets the last request.
+
+**Android Gradle Plugin 9.** The plugin's `android/build.gradle` names
+`getDefaultProguardFile('proguard-android.txt')`, which AGP 9 (this project
+is on 9.3.2) refuses. `sync-dependencies.js` rewrites it to
+`proguard-android-optimize.txt` on every sync (`npm run sync`, or any `npx cap`
+command, which runs `sync-web.js` first), so it survives every `npm install`.
+Its release build has `minifyEnabled false`, so nothing else changes.
 
 **Feedback.** Settings → *Send feedback* opens a form (message required, up
 to 1000 characters; email optional). Sending writes one document to
@@ -1266,10 +1294,6 @@ nothing else: no reads, updates or deletes from the app. Deploy it with
 `firebase deploy --only firestore:rules` (`firebase.json` and `.firebaserc`
 point at the project). Read feedback in the Firebase console.
 
-Debug, from Safari Web Inspector or `chrome://inspect` on a debug build:
-`Review.debugShow()` requests the pop-up now, `Review.state()` says why it
-would or would not ask after a win, `Review.debugReset()` forgets the last
-request. `debug.forceOnNextWin` in the config requests it after the next win.
 Tests are in `test/review.test.js`.
 
 `@capacitor/app` (app version) and `@capacitor/device` (phone model, OS
