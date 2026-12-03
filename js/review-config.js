@@ -25,8 +25,8 @@ window.REVIEW_CONFIG = {
      App only; the website never asks. */
   review: {
     /* Games finished, all modes together (Sort Colors, Merge Colors, Daily,
-       Random). 15 = it may ask after the 15th, and after any later one. */
-    minGamesFinished: 15,
+       Random). 25 = it may ask after the 25th, and after any later one. */
+    minGamesFinished: 25,
     /* Launches of the app, this one included. 2 = never on the first. */
     minLaunches: 2,
     /* At most once in this many days. Apple adds its own limit (3 times in

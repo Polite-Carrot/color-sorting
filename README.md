@@ -1250,7 +1250,7 @@ It is asked for once the player is back on a calm screen (the menu, a level
 list, the daily calendar, the random-puzzle screen, with no dialog open) after
 leaving a result screen, when:
 
-- the game just finished was at least the 15th, all modes together
+- the game just finished was at least the 25th, all modes together
   (`review.minGamesFinished`);
 - the app has been opened at least twice (`review.minLaunches`);
 - nothing else came up on the way from that result screen: if the

@@ -52,11 +52,11 @@ function load({ stored, rawStored, platform = 'ios', native = true, now = Date.n
 }
 const SECOND_LAUNCH = { launches: 1 };
 
-test('asks after the 15th game, not the 14th', async () => {
+test('asks after the 25th game, not the 24th', async () => {
   const f = load({ stored: SECOND_LAUNCH });
-  await f.finishAndLeave(14);
+  await f.finishAndLeave(24);
   assert.equal(f.calls.length, 0);
-  await f.finishAndLeave(15);
+  await f.finishAndLeave(25);
   assert.deepEqual(f.calls, ['InAppReview']);
   assert.equal(JSON.stringify(f.events), '[["review_prompt",{"action":"requested"}]]');
   assert.equal(f.saved().requests, 1);
@@ -75,8 +75,8 @@ test('never on the first launch', async () => {
 
 test('at most once every 30 days', async () => {
   const f = load({ stored: SECOND_LAUNCH });
-  await f.finishAndLeave(15);
-  await f.finishAndLeave(16);
+  await f.finishAndLeave(25);
+  await f.finishAndLeave(26);
   f.tick(29 * DAY); await f.finishAndLeave(50);
   assert.equal(f.calls.length, 1, 'not inside 30 days');
   f.tick(DAY + 1000); await f.finishAndLeave(51);
@@ -86,16 +86,16 @@ test('at most once every 30 days', async () => {
 test('never within 90 seconds of an interstitial', async () => {
   const f = load({ stored: SECOND_LAUNCH });
   f.setAd(f.now() - 60 * 1000);
-  await f.finishAndLeave(20);
+  await f.finishAndLeave(30);
   assert.equal(f.calls.length, 0);
   f.setAd(f.now() - 91 * 1000);
-  await f.finishAndLeave(21);
+  await f.finishAndLeave(31);
   assert.equal(f.calls.length, 1);
 });
 
 test('only on a calm screen, and never while app.js holds it', async () => {
   const f = load({ stored: SECOND_LAUNCH, calm: false });
-  await f.finishAndLeave(20);
+  await f.finishAndLeave(30);
   assert.equal(f.calls.length, 0, 'not on the board or under a dialog');
   f.state.calm = true;
   f.R.hold(true); f.R.atCalm(); await f.settle();
@@ -106,11 +106,11 @@ test('only on a calm screen, and never while app.js holds it', async () => {
 
 test('another card, or starting a level, waits for the next finished game', async () => {
   const f = load({ stored: SECOND_LAUNCH });
-  f.R.noteGameFinished(20); f.R.noteOtherCard(); f.R.atCalm(); await f.settle();
+  f.R.noteGameFinished(30); f.R.noteOtherCard(); f.R.atCalm(); await f.settle();
   assert.equal(f.calls.length, 0, 'reminder offer came first');
-  f.R.noteGameFinished(21); f.R.noteLevelStart(); f.R.atCalm(); await f.settle();
+  f.R.noteGameFinished(31); f.R.noteLevelStart(); f.R.atCalm(); await f.settle();
   assert.equal(f.calls.length, 0, 'went straight into the next level');
-  await f.finishAndLeave(22);
+  await f.finishAndLeave(32);
   assert.equal(f.calls.length, 1, 'next game, straight to a calm screen');
 });
 
@@ -120,9 +120,9 @@ test('broken or missing storage never blocks it for good', async () => {
     const s = f.saved();
     assert.equal(s.lastAt, 0, raw);
     assert.ok(s.launches >= 1, raw);
-    await f.finishAndLeave(15);
+    await f.finishAndLeave(25);
     const g = load({ rawStored: JSON.stringify(f.saved()) });
-    await g.finishAndLeave(15);
+    await g.finishAndLeave(25);
     assert.equal(f.calls.length + g.calls.length, 1, raw + ': asks on the next launch at the latest');
   }
   const throwing = load({ stored: SECOND_LAUNCH });
@@ -131,8 +131,8 @@ test('broken or missing storage never blocks it for good', async () => {
 
 test('a request that throws still counts', async () => {
   const f = load({ stored: SECOND_LAUNCH, plugin: { fail: true } });
-  await f.finishAndLeave(15);
-  await f.finishAndLeave(16);
+  await f.finishAndLeave(25);
+  await f.finishAndLeave(26);
   assert.equal(f.calls.length, 1);
 });
 

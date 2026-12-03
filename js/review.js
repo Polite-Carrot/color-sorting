@@ -7,7 +7,7 @@
  *    the store page. It is asked for once the player is back on a calm screen
  *    (menu, level list, calendar) after leaving a result screen, when:
  *      - the game just finished was at least the review.minGamesFinished-th
- *        (15), all modes together;
+ *        (25), all modes together;
  *      - the app has been opened at least review.minLaunches times (never on
  *        the first launch);
  *      - no other card (the reminder offer, an interstitial ad) came up on
