@@ -1283,7 +1283,7 @@ command, which runs `sync-web.js` first), so it survives every `npm install`.
 Its release build has `minifyEnabled false`, so nothing else changes.
 
 **Feedback.** Settings → *Send feedback* opens a form (message required, up
-to 1000 characters; email optional). Sending writes one document to
+to 1000 characters; no email or contact details). Sending writes one document to
 Firestore's `feedback` collection in project `color-match-88b38`, through the
 REST API with `fetch` (no Firebase SDK, no bundler), on the apps and the
 website alike. A failed send keeps the text.

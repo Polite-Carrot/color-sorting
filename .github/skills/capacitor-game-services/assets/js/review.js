@@ -18,7 +18,7 @@
  *    there is no "answered" state: only when it last asked.
  *
  * 2. window.Feedback: Settings → Send feedback. A message (required, up to
- *    feedback.maxLength) and an optional email, written to Firestore's
+ *    feedback.maxLength), written to Firestore's
  *    `feedback` collection through the REST API with fetch(): one request,
  *    no SDK, no bundler, the same code on iOS, Android and the website. The
  *    document's createdAt is the server's clock, which firestore.rules
@@ -221,9 +221,6 @@
     $("feedback-message-label").textContent = words(c.messageLabel);
     $("feedback-message").placeholder = words(c.messagePlaceholder);
     $("feedback-message").maxLength = CFG.feedback.maxLength;
-    $("feedback-email-label").textContent = words(c.emailLabel);
-    $("feedback-email").placeholder = words(c.emailPlaceholder);
-    $("feedback-email").maxLength = CFG.feedback.emailMaxLength;
     $("feedback-submit").textContent = words(c.submit);
     $("feedback-cancel").textContent = words(c.cancel);
     $("feedback-thanks-title").textContent = words(c.thanksTitle);
@@ -269,19 +266,13 @@
     e.hidden = !text;
   }
 
-  function validEmail(s) {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) && s.length <= CFG.feedback.emailMaxLength;
-  }
-
   async function onSubmit(ev) {
     if (ev) ev.preventDefault();
     if (sending) return;
     var c = CFG.copy;
     var message = $("feedback-message").value.trim();
-    var email = $("feedback-email").value.trim();
     if (!message) { setError(words(c.needMessage)); $("feedback-message").focus(); return; }
     if (message.length > CFG.feedback.maxLength) message = message.slice(0, CFG.feedback.maxLength);
-    if (email && !validEmail(email)) { setError(words(c.badEmail)); $("feedback-email").focus(); return; }
     setError("");
     sending = true;
     var btn = $("feedback-submit");
@@ -289,10 +280,9 @@
     $("feedback-cancel").disabled = true;
     btn.textContent = words(c.sending);
     try {
-      await sendFeedback(message, email || null);
-      hooks.track("feedback_sent", { with_email: !!email, length: message.length });
+      await sendFeedback(message);
+      hooks.track("feedback_sent", { length: message.length });
       $("feedback-message").value = "";
-      $("feedback-email").value = "";
       updateCount();
       $("feedback-form-body").hidden = true;
       $("feedback-thanks").hidden = false;
@@ -374,7 +364,7 @@
   }
 
   /* The Firestore document, as the REST API wants it, plus the request. */
-  function buildRequest(message, email, info, ctx) {
+  function buildRequest(message, info, ctx) {
     var fb = CFG.firebase;
     var root = "projects/" + fb.projectId + "/databases/(default)/documents";
     var s = function (v) { return { stringValue: String(v) }; };
@@ -387,7 +377,6 @@
             name: root + "/" + fb.collection + "/" + autoId(),
             fields: {
               message: s(message),
-              email: email == null ? { nullValue: null } : s(email),
               gameId: s(CFG.gameId),
               appVersion: s(info.appVersion),
               platform: s(info.platform),
@@ -406,9 +395,9 @@
     };
   }
 
-  async function sendFeedback(message, email) {
+  async function sendFeedback(message) {
     var info = await deviceInfo();
-    var req = buildRequest(message, email, info, hooks.context());
+    var req = buildRequest(message, info, hooks.context());
     var ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { ctl.abort(); }, CFG.firebase.timeoutMs) : null;
     try {
@@ -444,8 +433,6 @@
     });
     $("feedback-thanks-close").addEventListener("click", closeForm);
     $("feedback-message").addEventListener("input", function () { updateCount(); if (this.value.trim()) setError(""); });
-    /* An error is about what was typed; typing again retires it. */
-    $("feedback-email").addEventListener("input", function () { setError(""); });
   }
 
   window.Review = {

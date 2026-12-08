@@ -62,7 +62,7 @@ Analytics events go through `track()`, so analytics consent applies:
 - `review_ask {games}`
 - `review_answer {enjoying: true | false | null}`
 - `feedback_open {from}`
-- `feedback_sent {with_email, length}`
+- `feedback_sent {length}`
 - `feedback_failed {reason}`
 - `feedback_cancelled`
 
@@ -72,8 +72,8 @@ Feedback message text is never sent to analytics.
 
 - **Entry points:** Settings → **Send feedback** → **Write…**, or iOS → **Not really**.
 - **Copy:** Settings uses "Send us feedback". "Not really" uses "What could we do better?" and "This goes straight to us, not to the app store."
-- **Fields:** a required message of up to 1000 characters, with a counter, and an optional email of up to 254 characters.
-- **Validation:** an empty message shows "Please write a few words first." An invalid email shows an error and blocks sending.
+- **Fields:** one required message of up to 1000 characters, with a counter. Never ask for an email or other contact details.
+- **Validation:** an empty message shows "Please write a few words first."
 - **Sending:** Send changes to "Sending…" and Cancel is disabled. A request times out after **15 seconds**.
 - **Success:** shows a thank-you panel and clears the fields.
 - **Failure:** keeps the text and shows an offline or retry message.
@@ -83,7 +83,7 @@ Feedback message text is never sent to analytics.
 
 `Feedback` sends one REST `:commit` request with `currentDocument.exists: false`, so it can only create a document. The document ID is a random 20-character alphanumeric ID. `createdAt` comes from the server clock.
 
-Fields: `message`, `email` (or null), `gameId`, `appVersion`, `platform`, `osVersion`, `deviceModel`, `locale`, `levelReached`, `createdAt`.
+Fields: `message`, `gameId`, `appVersion`, `platform`, `osVersion`, `deviceModel`, `locale`, `levelReached`, `createdAt`. The rules reject any document with an `email` field.
 
 The rules allow only create, require exactly those fields, and reject client read, update or delete. They also enforce the message and field lengths and require `createdAt == request.time`. Read submissions in the Firebase console.
 
@@ -124,7 +124,7 @@ Before adding a field, update the rules and publish them **before** shipping the
 - **iOS debug or Simulator:** use this to see the review sheet.
 - **App Store:** Apple shows a review request at most 3 times in 365 days. It may show none.
 - **Android:** the review card appears only for installs from Google Play, such as internal testing or internal app sharing. Sideloaded and debug builds get no card.
-- **Feedback:** send a message from Settings and from "Not really", then check `feedback/{id}` in Firestore. Use a message with no email, then one with a valid email.
+- **Feedback:** send a message from Settings and from "Not really", then check `feedback/{id}` in Firestore.
 - **Forcing it:** set `debugForce: true` only in a temporary local build. It asks at the first calm moment of every launch. Revert it before release.
 - **Debug console:** in Safari Web Inspector or `chrome://inspect`:
   - `Review.state()` explains the current decision.
@@ -134,8 +134,8 @@ Before adding a field, update the rules and publish them **before** shipping the
 
 ## Store privacy declarations
 
-Feedback can include free text, an optional email address, app version, OS, device model, locale and furthest level. Update the store forms and privacy policy accordingly.
+Feedback can include free text, app version, OS, device model, locale and furthest level. It collects no email or contact details. Update the store forms and privacy policy accordingly.
 
-- **App Store Privacy:** declare user content. If an email can be sent, also declare contact info. It is used for app functionality/support, is not used for tracking, and is not linked to identity unless the email makes it so.
-- **Play Data safety:** declare user-generated content and the optional email. Collection is optional and data is not shared.
+- **App Store Privacy:** declare user content, used for app functionality, not linked to identity and not used for tracking.
+- **Play Data safety:** declare user-generated content. Collection is optional and data is not shared.
 - **Privacy policy:** say that feedback is stored by the developer in Google Firebase.

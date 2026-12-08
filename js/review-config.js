@@ -64,7 +64,6 @@ window.REVIEW_CONFIG = {
   /* ── Feedback form (Settings → Send feedback) ─────────────────────── */
   feedback: {
     maxLength: 1000,   /* firestore.rules enforces the same limit */
-    emailMaxLength: 254,
   },
 
   /* ── Words ────────────────────────────────────────────────────────── */
@@ -87,14 +86,11 @@ window.REVIEW_CONFIG = {
     feedbackLine: "Ideas, bugs, a level that is too hard? We read every message.",
     messageLabel: "Your feedback",
     messagePlaceholder: "Tell us what you think…",
-    emailLabel: "Email (optional, only if you would like a reply)",
-    emailPlaceholder: "you@example.com",
     submit: "Send",
     sending: "Sending…",
     cancel: "Cancel",
 
     needMessage: "Please write a few words first.",
-    badEmail: "That email address does not look right. Fix it, or leave it empty.",
     sendFailed: "That did not send. Check your connection and try again; your message is still here.",
     offline: "You seem to be offline. Your message is still here; try again when you are connected.",
 

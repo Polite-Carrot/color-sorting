@@ -197,7 +197,7 @@ test('Android goes straight to Google\'s card, with the same timing', async () =
 });
 
 test('the feedback request creates one document with a server timestamp', () => {
-  const r = load({ platform: 'android' }).F._buildRequest('Too hard after level 40', null,
+  const r = load({ platform: 'android' }).F._buildRequest('Too hard after level 40',
     { platform: 'android', appVersion: '1.1.1 (18)', osVersion: 'Android 14', deviceModel: 'Google Pixel 8', locale: 'en-GB' },
     { levelReached: 41 });
   assert.match(r.url, /^https:\/\/firestore\.googleapis\.com\/v1\/projects\/color-match-88b38\/databases\/\(default\)\/documents:commit\?key=AIzaSyBGG/);
@@ -207,8 +207,7 @@ test('the feedback request creates one document with a server timestamp', () => 
   assert.equal(JSON.stringify(w.updateTransforms), '[{"fieldPath":"createdAt","setToServerValue":"REQUEST_TIME"}]');
   const f = w.update.fields;
   assert.equal(f.message.stringValue, 'Too hard after level 40');
-  assert.equal(JSON.stringify(f.email), '{"nullValue":null}');
   assert.equal(f.gameId.stringValue, 'color-match-merge');
   assert.equal(f.levelReached.integerValue, '41');
-  assert.equal(Object.keys(f).sort().join(), 'appVersion,deviceModel,email,gameId,levelReached,locale,message,osVersion,platform');
+  assert.equal(Object.keys(f).sort().join(), 'appVersion,deviceModel,gameId,levelReached,locale,message,osVersion,platform');
 });

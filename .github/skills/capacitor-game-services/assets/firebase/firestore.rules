@@ -25,7 +25,7 @@ service cloud.firestore {
     }
 
     function isValidFeedback(d) {
-      let fields = ['message', 'email', 'gameId', 'appVersion', 'platform',
+      let fields = ['message', 'gameId', 'appVersion', 'platform',
                     'osVersion', 'deviceModel', 'locale', 'levelReached', 'createdAt'];
       return d.keys().hasOnly(fields)
         && d.keys().hasAll(fields)
@@ -33,9 +33,6 @@ service cloud.firestore {
         && d.message is string
         && d.message.size() > 0
         && d.message.size() <= 1000
-        // Email is optional: null, or a plausible address.
-        && (d.email == null
-            || (isShortString(d.email, 254) && d.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')))
         && isShortString(d.gameId, 64) && d.gameId.size() > 0
         && isShortString(d.appVersion, 32)
         && d.platform in ['ios', 'android', 'web']
