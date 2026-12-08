@@ -149,22 +149,69 @@
 /* The price button keeps its colour; pressed-state gold is for toggles. */
 .settings-row .btn--primary:disabled { opacity: .6; }
 
-/* Private feedback box (references/review-prompt.md). 16px stops iOS zooming on focus. */
-.feedback__text {
-  display: block;
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 120px;
-  margin-top: 14px;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--card, rgba(255, 255, 255, .06));
-  box-shadow: inset 0 0 0 1px var(--line, rgba(255, 255, 255, .12));
-  color: var(--ink);
-  font: 500 16px/1.4 var(--body, inherit);
-  resize: vertical;
-  outline: none;
+/* Feedback form (references/review-prompt.md). */
+.review .modal--wide { text-align: left; }
+.review__thanks { text-align: center; }
+.review__tick {
+  display: grid;
+  place-items: center;
+  background: var(--grass);
+  color: #fff;
+  font-size: 40px;
+  font-weight: 800;
 }
-.feedback__text:focus { box-shadow: inset 0 0 0 2px var(--gold); }
-.feedback__text::placeholder { color: var(--ink-soft); }
+/* Keeps Send visible when the keyboard or a small phone makes the form scroll. */
+.review__actions {
+  position: sticky;
+  bottom: calc(-1 * var(--modal-pad, 28px));
+  margin-left: calc(-1 * var(--modal-pad, 28px));
+  margin-right: calc(-1 * var(--modal-pad, 28px));
+  margin-bottom: calc(-1 * var(--modal-pad, 28px));
+  padding: 12px var(--modal-pad, 28px) var(--modal-pad, 28px);
+  background: var(--paper);
+}
+.field { display: block; margin-top: 16px; }
+.field__label {
+  display: block;
+  margin-bottom: 6px;
+  font-family: "Baloo 2", sans-serif;
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--ink);
+}
+.field__input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  color: var(--ink);
+  /* Under 16px, iOS zooms the page when the field is tapped. */
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  padding: 10px 12px;
+}
+textarea.field__input { resize: vertical; min-height: 116px; max-height: 40vh; }
+.field__input::placeholder { color: var(--ink-soft); opacity: .7; }
+.field__input:focus { outline: 3px solid var(--accent); outline-offset: 1px; }
+.field__count {
+  margin-top: 4px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.field__count.is-near { color: var(--danger); font-weight: 800; }
+.field__error {
+  margin: 14px 0 0;
+  padding: 9px 12px;
+  border: 2px solid var(--danger);
+  border-radius: 12px;
+  background: #fff0f3;
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 700;
+}
+.field__error[hidden] { display: none; }

@@ -4,9 +4,10 @@
 
 ```sh
 grep -nE "testMode|MIN_MILLIS =|MIN_LEVELS =|DEFAULT_HOUR =|testTime|TEST_" js/*.js   # production values only
-node --check js/ads.js js/track.js js/reminders.js js/purchases.js js/feedback.js js/app.js
+node --check js/ads.js js/track.js js/reminders.js js/purchases.js js/review-config.js js/review.js js/app.js
 npm test
-npx cap sync && npx cap ls ios && npx cap ls android          # 5 plugins on each
+npx cap sync && npx cap ls ios && npx cap ls android          # every Capacitor plugin on each
+grep -nE "debugForce: true" js/review-config.js               # no output
 grep -c GoogleService-Info.plist ios/App/App.xcodeproj/project.pbxproj   # 4
 plutil -lint ios/App/App/Info.plist
 ```
@@ -40,8 +41,8 @@ To start each run from a fresh install:
 | | Upgrade path: the offer card appears once, after the first daily or after 10 puzzles. |
 | Remove Ads | The store price shows in Settings and on the home button. A sandbox or license-tester purchase removes ads, the home button says "Thank you!" then hides, and Settings says "Removed". |
 | | Cancel shows nothing. Restore on a second install or device finds the purchase. "Reset progress" keeps it. |
-| Review prompt | After the 7th finished daily, "Enjoying the game?" appears once, back on a menu, never over another dialog. Not again after reinstalling from Auto Backup or resetting progress. |
-| | Yes: the review sheet shows in an iOS debug build and a Play-installed Android build (never in TestFlight or sideloaded builds). "Not really": a sent message appears in Firestore `feedback`; offline shows "That didn't send". |
+| Review prompt | After the 15th finished game, including on first launch, it may request a review on a calm screen. It waits at least 15 s after an interstitial, then 30 days before asking again. It never appears mid-level or over a dialog. |
+| | iOS: "Enjoying the game?" Yes calls the sheet, which appears in debug builds but not TestFlight. Not really opens "What could we do better?" Android goes straight to Google's card, which appears only in Play-installed builds. Settings → Send feedback writes to Firestore `feedback`; offline keeps the message. |
 
 - **iOS Simulator:** Unity video ads play as a black screen, so test ads on a device or the Android emulator.
 - **Purchases on iOS:** buy from a TestFlight build, which uses sandbox.
@@ -57,10 +58,10 @@ These are done by the user. Hand them over as a list.
 - [ ] After launch, the App Store and Play store URLs are added to the Unity project. Until then, real ads may be scarce or absent.
 - [ ] If the developer website hosts `app-ads.txt`, it includes the entries the Unity dashboard provides. Confirm this in the dashboard.
 
-### Firebase (review prompt feedback)
+### Firebase (feedback form)
 
-- [ ] Firestore exists in the app's Firebase project, and the `feedback` rules from [firestore.rules](../assets/firebase/firestore.rules) are **published**.
-- [ ] `feedback.js` `PROJECT` is that project's ID. Empty means the review question never appears.
+- [ ] Firestore exists in the app's own Firebase project, and the `feedback` rules from [firestore.rules](../assets/firebase/firestore.rules) are **published**.
+- [ ] `review-config.js` has that project's `projectId`, the `feedback` collection, and the public iOS, Android and web client keys.
 
 ### App Store Connect
 
@@ -107,6 +108,6 @@ These are done by the user. Hand them over as a list.
 | The consent modal never appears on first run | It opened behind the boot splash | Keep the `waitForBoot` poll in `maybeAskConsent()` |
 | The export-compliance question appears on every upload | `ITSAppUsesNonExemptEncryption` is missing | Add it and commit `Info.plist` |
 | A strange `app.js` error after an edit | Overlapping patches duplicated or cut off a function | `node --check` and grep for duplicate `function` names |
-| "Enjoying the game?" never appears | Web build, `feedback.js` `PROJECT` empty, fewer than 7 finished dailies, `prefs.reviewAsked` already true, or another dialog was open | Check `Feedback.configured()` and prefs; clear app data to ask again |
+| The review prompt never appears | Web build, fewer than 15 games, within 15 s of an ad, within 30 days of the last request, a level starts, or a dialog, ad or reminder card appears on the way back | On a debug build, run `Review.state()` in Web Inspector or `chrome://inspect` |
 | Yes does nothing | Expected in TestFlight, sideloaded Android builds, and once the OS quota is used | Test in an iOS debug build or a Play-installed build |
-| Feedback says "That didn't send" online | Firestore rules not published (403), or Firestore not created | Publish [firestore.rules](../assets/firebase/firestore.rules) |
+| Feedback send fails online | Firestore rules not published or out of date (403), Firestore not created, or a wrong project/key | Publish [firestore.rules](../assets/firebase/firestore.rules) and check `review-config.js` |

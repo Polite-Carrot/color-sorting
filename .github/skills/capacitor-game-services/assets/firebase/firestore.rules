@@ -1,23 +1,52 @@
 rules_version = '2';
 
-// Private player feedback (js/feedback.js): write-only from the app.
-// Read it in the Firebase console. If the project already has rules, add only
-// the feedback block, above the final deny-all.
+// Firestore security rules for Color Match & Merge (project color-match-88b38).
+//
+// The only thing the game ever writes is a feedback message (js/review.js):
+// anyone may CREATE one well-formed document in /feedback, and nobody can read,
+// change or delete anything through the client API. Read feedback in the
+// Firebase console, which is not subject to these rules.
+//
+// Deploy with:  firebase deploy --only firestore:rules
+//
+// NOTE: deploying replaces every rule in this database. If the project ever
+// stores anything else in Firestore, add its rules to this file first.
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /feedback/{id} {
-      allow create: if id.matches('^[a-z0-9]{20}$')
-        && request.resource.data.keys().hasOnly(['message', 'platform', 'played', 'created'])
-        && request.resource.data.message is string
-        && request.resource.data.message.size() > 0
-        && request.resource.data.message.size() <= 1000
-        && request.resource.data.platform in ['ios', 'android', 'web']
-        && request.resource.data.played is int
-        && request.resource.data.created == request.time;
+
+    match /feedback/{feedbackId} {
+      allow create: if isValidFeedback(request.resource.data);
       allow read, update, delete: if false;
     }
-    match /{document=**} {
-      allow read, write: if false;
+
+    function isShortString(value, max) {
+      return value is string && value.size() <= max;
+    }
+
+    function isValidFeedback(d) {
+      let fields = ['message', 'email', 'gameId', 'appVersion', 'platform',
+                    'osVersion', 'deviceModel', 'locale', 'levelReached', 'createdAt'];
+      return d.keys().hasOnly(fields)
+        && d.keys().hasAll(fields)
+        // The message: required, 1 to 1000 characters (the form trims spaces).
+        && d.message is string
+        && d.message.size() > 0
+        && d.message.size() <= 1000
+        // Email is optional: null, or a plausible address.
+        && (d.email == null
+            || (isShortString(d.email, 254) && d.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')))
+        && isShortString(d.gameId, 64) && d.gameId.size() > 0
+        && isShortString(d.appVersion, 32)
+        && d.platform in ['ios', 'android', 'web']
+        && isShortString(d.osVersion, 64)
+        && isShortString(d.deviceModel, 128)
+        && isShortString(d.locale, 35)
+        && d.levelReached is int
+        && d.levelReached >= 0
+        && d.levelReached <= 100000
+        // Stamped by Firestore's own clock, never the phone's.
+        && d.createdAt == request.time;
     }
   }
 }

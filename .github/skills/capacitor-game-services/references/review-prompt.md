@@ -1,106 +1,141 @@
 # Review prompt and private feedback
 
-Sources:
+Sources, snapshotted from Color Match & Merge:
 
-- [assets/js/feedback.js](../assets/js/feedback.js)
-- the review section of [app-wiring.excerpt.js](../assets/js/app-wiring.excerpt.js)
-- `#review-ask` and `#feedback` in [privacy-settings.excerpt.html](../assets/html/privacy-settings.excerpt.html)
-- `.feedback__text` in [settings.excerpt.css](../assets/css/settings.excerpt.css)
-- [assets/firebase/firestore.rules](../assets/firebase/firestore.rules)
-- [assets/test/feedback.test.js](../assets/test/feedback.test.js)
-
-First shipped in Football All-in-One (2026-11). Every Polite Carrot game gets it.
+- [assets/js/review-config.js](../assets/js/review-config.js): every rule, word and Firebase value.
+- [assets/js/review.js](../assets/js/review.js): `window.Review` and `window.Feedback`.
+- The review sections of [app-wiring.excerpt.js](../assets/js/app-wiring.excerpt.js).
+- `#review-ask`, `#feedback-modal` and the Settings row in [privacy-settings.excerpt.html](../assets/html/privacy-settings.excerpt.html).
+- The feedback-form styles in [settings.excerpt.css](../assets/css/settings.excerpt.css).
+- [assets/firebase/firestore.rules](../assets/firebase/firestore.rules) and [firebase.json](../assets/firebase/firebase.json).
+- [assets/test/review.test.js](../assets/test/review.test.js).
 
 ## The flow
 
-After the player's **7th completed daily challenge** (a game with no daily counts finished levels), once per install:
+After a finished game, once the player reaches a calm screen, the review prompt may run if all of these hold:
 
-1. **"Enjoying the game?"** with **Yes** and **Not really**.
-2. **Yes:** the store's own review sheet (`InAppReview.requestReview()`): SKStoreReviewController on iOS, the Play In-App Review API on Android. The player rates without leaving the game.
-3. **Not really:** "What could we do better?" with a text box. **Send** writes the message to the app's own Firestore (`feedback/{id}`). It never reaches the store page.
+| Rule | Color Match value | Config |
+|---|---|---|
+| Games finished, all modes together | at least **15**; the 15th and any later game qualify | `review.minGamesFinished` |
+| Launches | **1**: the first launch is allowed | `review.minLaunches` |
+| Time since an interstitial **finished** | at least **15 seconds**, if one played this launch | `review.minSecondsAfterAd` |
+| Time since the last request | at least **30 days** | `review.minDaysBetween` |
+| Delay before the calm-screen recheck | **800 ms** | `review.calmDelayMs` |
 
-Rules for when it shows:
+A **calm screen** means home, the level list, the daily calendar or the random-puzzle screen, with no `.overlay` open, the boot splash gone, and the app visible. It never appears on the board, over the result card or any dialog, or on the website.
 
-- **Native only:** the web build has no store sheet.
-- **Never at launch, mid-level, or over another dialog.** It runs from the win-card button after `maybeOfferReminder()`, 600 ms after navigation, and skips if any `.overlay` is open.
-- **Once per install:** `prefs.reviewAsked` is set the moment it opens. It's in prefs, not progress, so "Reset progress" doesn't ask again. Escape or Cancel counts as answered.
-- **Off until configured:** if `Feedback.configured()` is false (`PROJECT` empty), the question never appears. Saying "Not really" with nowhere to send it would be worse than not asking.
+An ad or reminder offer shown while leaving the result card skips this opportunity; the next finished game can try again. Starting a level, including "Next level", also cancels it.
 
-## Do not "fix" this into a star prompt
+Platforms differ:
 
-Product owners will ask for "stars first, 4+ to the App Store, lower to a feedback box". That is **review gating**, and both stores forbid it:
+- **iOS:** our question, **"Enjoying the game?"**, appears first.
+  - **Yes** calls Apple's `requestReview()` sheet.
+  - **Not really** opens the private form titled **"What could we do better?"**.
+- **Android:** goes straight to Google's in-app review card. Google forbids asking anything before it.
 
-- **Apple, guideline 5.6.1:** apps must use the provided API (SKStoreReviewController); custom review prompts are disallowed. A common cause of rejection.
-- **Google Play:** In-App Review guidelines forbid asking anything that predicts or filters the rating (for example "Would you rate us 5 stars?"), and incentivising or manipulating ratings breaks Play policy.
+The request time is saved before the plugin call, under `colourjars.review.v2`, separately from progress. "Reset progress" therefore does not reset the 30-day limit. Escape on the iOS question counts as asked.
 
-"Enjoying the game?" followed by the **store's own sheet** is the accepted compromise: the question decides which help is offered, not which rating gets through. Don't open the store page from Yes, and don't add stars.
+Neither store reports whether a sheet appeared or what the rating was. The game stores only `{launches, lastAt, requests}`.
+
+## Do not turn it into review gating
+
+Never add stars, ask for a predicted rating, or send only happy players to a store page. Yes calls the store's own review API and never opens the store listing. "Not really" goes only to private feedback.
+
+Apple guideline 5.6.1 and Google Play's In-App Review rules restrict custom review prompts. Android has no question for this reason. The iOS question was copied from Football All-in-One at the owner's request; that does not guarantee App Review approval.
 
 ## Pieces
 
 | Piece | What it does |
 |---|---|
-| `@capacitor-community/in-app-review` **8.0.0** | Plugin `InAppReview`, one method `requestReview()`. No Info.plist keys or permissions. **AGP 9 fails to build it** ("`getDefaultProguardFile('proguard-android.txt')` is no longer supported"): `sync-dependencies.js` must rewrite its `android/build.gradle` to `proguard-android-optimize.txt` on every sync (Football All-in-One's `patchInAppReviewGradle()`); minify is off, so nothing else changes. |
-| `js/feedback.js` (`window.Feedback`) | `send(text, {platform, played})` resolves true or false and never throws. `configured()`, `MAX` (1000). Firestore REST `:commit` with `currentDocument.exists: false` and a server timestamp `created`. |
-| `firestore.rules` | `feedback/{id}`: create only, id `[a-z0-9]{20}`, fields exactly `message` (1–1000 chars), `platform` (`ios`/`android`/`web`), `played` (int), `created == request.time`. No read, update or delete from any client. |
-| App wiring | `maybeAskReview()`, `requestStoreReview()`, `openFeedback()`, `sendFeedback()`, `bindReview()`, plus an Escape case in `onKey()`. |
+| `@capacitor-community/in-app-review` **8.0.0** | `InAppReview.requestReview()`. Needs no Info.plist key or permission. |
+| `@capacitor/app` and `@capacitor/device` | App version, OS, model and locale for feedback. |
+| `js/review-config.js` | `window.REVIEW_CONFIG`: game name and ID, rules, text, Firebase project, collection, public client keys and limits. Load it before `review.js`. |
+| `js/review.js` | `Review` decides when to ask and calls the platform flow. `Feedback` runs the Settings and "Not really" form and writes Firestore through REST `fetch()`. |
+| `Ads.lastAdAt()` in `ads.js` | Time the last interstitial actually played. Do not use the frequency-cap timestamp: it starts at launch. |
+| `leaveWin()` in app wiring | Holds review while the win card closes, an ad may show, navigation runs and the reminder offer decides. |
+| `isCalm()` and `levelReached()` | Game-specific screen check and feedback context. |
+| `sync-dependencies.js` | On Android Gradle Plugin 9+, rewrites the review plugin's `proguard-android.txt` to `proguard-android-optimize.txt` on every sync. |
 
-Analytics events (through `track()`, so consent applies): `review_ask {played}`, `review_answer {enjoying}`, `feedback_sent`. The message text never goes to analytics.
+Analytics events go through `track()`, so analytics consent applies:
 
-## The feedback box
+- `review_prompt {action: "requested"}`
+- `review_ask {games}`
+- `review_answer {enjoying: true | false | null}`
+- `feedback_open {from}`
+- `feedback_sent {with_email, length}`
+- `feedback_failed {reason}`
+- `feedback_cancelled`
 
-- Copy: title "What could we do better?", line "This goes straight to us, not to the app store.", a `<textarea maxlength="1000">` with the placeholder "Tell us what to change…".
-- **Send** stays disabled until the text has something other than spaces, and reads "Sending…" while the request is in flight.
-- **Success:** the box closes, the toast says "Thanks, that goes straight to us", and `feedback_sent` is tracked.
-- **Failure:** the text stays in the box, Send is re-enabled, and the note says "That didn't send. Check your connection and try again."
-- **Cancel and Escape** close it and send nothing.
+Feedback message text is never sent to analytics.
 
-## How `Feedback.send()` writes
+## Feedback form
 
-Firestore's REST API, with no Firebase JS SDK and no API key. The published rules are the only gate:
+- **Entry points:** Settings → **Send feedback** → **Write…**, or iOS → **Not really**.
+- **Copy:** Settings uses "Send us feedback". "Not really" uses "What could we do better?" and "This goes straight to us, not to the app store."
+- **Fields:** a required message of up to 1000 characters, with a counter, and an optional email of up to 254 characters.
+- **Validation:** an empty message shows "Please write a few words first." An invalid email shows an error and blocks sending.
+- **Sending:** Send changes to "Sending…" and Cancel is disabled. A request times out after **15 seconds**.
+- **Success:** shows a thank-you panel and clears the fields.
+- **Failure:** keeps the text and shows an offline or retry message.
+- **Closing:** Cancel or Escape closes the form. From Settings, closing returns to Settings.
 
-```
-POST https://firestore.googleapis.com/v1/projects/<PROJECT>/databases/(default)/documents:commit
-{ writes: [{
-    update: { name: ".../documents/feedback/<20-char [a-z0-9] id>",
-              fields: { message:{stringValue}, platform:{stringValue}, played:{integerValue} } },
-    updateTransforms: [{ fieldPath: "created", setToServerValue: "REQUEST_TIME" }],
-    currentDocument: { exists: false }
-}] }
-```
+## Firestore write
 
-- `currentDocument.exists: false` makes it a **create**, the only operation the rules allow.
-- `created` is the **server's** clock, so the rules can require `created == request.time`.
-- The ID comes from `crypto.getRandomValues`: nothing ties a message to a player or device.
-- The text is trimmed and cut to 1000 characters, and an empty message sends nothing. Any platform other than `ios` or `android` is stored as `web`. The request is abandoned after 8 seconds.
-- **Adding a field later:** add it to the rules' `hasOnly([...])` and publish **before** releasing the build that sends it. Otherwise every message from that build is rejected (403) and players see "That didn't send". Football All-in-One's own rules also accept the old field `dailies` from builds before 1.1 for this reason; a new game needs only `played`.
+`Feedback` sends one REST `:commit` request with `currentDocument.exists: false`, so it can only create a document. The document ID is a random 20-character alphanumeric ID. `createdAt` comes from the server clock.
+
+Fields: `message`, `email` (or null), `gameId`, `appVersion`, `platform`, `osVersion`, `deviceModel`, `locale`, `levelReached`, `createdAt`.
+
+The rules allow only create, require exactly those fields, and reject client read, update or delete. They also enforce the message and field lengths and require `createdAt == request.time`. Read submissions in the Firebase console.
+
+The API keys in `review-config.js` are public client keys from the platform Firebase files. Published rules, not secret keys, protect the collection.
+
+Before adding a field, update the rules and publish them **before** shipping the build that sends it. Otherwise that build is rejected with 403.
 
 ## Per-app setup
 
-1. `npm install --save-exact @capacitor-community/in-app-review@8.0.0`, then `npx cap sync`. `cap ls` should list it on both platforms.
-2. Copy `feedback.js` and set `PROJECT` to the app's Firebase project ID: the `project_id` in `google-services.json`, the same project as Analytics.
-3. In the Firebase console, open **Firestore Database**. Create it if the project has none: production mode, a nearby region. Then **Rules**: paste [firestore.rules](../assets/firebase/firestore.rules) and **Publish**. If the project already has rules, add only the `feedback` block above the final deny-all. Or from the repo, with [firebase.json](../assets/firebase/firebase.json) at the root: `npx firebase-tools deploy --only firestore:rules --project <PROJECT>`.
-4. Port the HTML, CSS and wiring; add `reviewAsked` to prefs and `loadPrefs()`; call `bindReview()` in `init()` and `maybeAskReview()` from the win-card button.
-5. Adjust `reviewProgress()` to the game's own count of finished dailies, and the line "Seven daily challenges down." if the game calls them something else.
-6. Copy [feedback.test.js](../assets/test/feedback.test.js) into `test/` and run `npm test`. It checks the payload matches the rules: create-only, the exact field set, the 1000-character cut, and that a failure resolves false.
-
-## Reading feedback
-
-Firebase console → Firestore Database → `feedback`. Each document has `message`, `platform`, `played` and `created`. No player ID or device data is stored, so there's no way to reply.
+1. Install the plugins and run sync:
+   ```sh
+   npm install --save-exact @capacitor-community/in-app-review@8.0.0
+   npm install @capacitor/app@^8.1.2 @capacitor/device@^8.0.3
+   npx cap sync
+   ```
+   `npx cap ls ios` and `npx cap ls android` must list `in-app-review`, `app` and `device`.
+2. Copy `review-config.js`, `review.js`, the current `ads.js` (for `lastAdAt()`), `sync-dependencies.js` and `review.test.js`.
+3. Edit `review-config.js`:
+   - `gameName` and `gameId`.
+   - `review`: 15 games, 1 launch, 30 days, 15 seconds after an ad, 800 ms calm delay and `debugForce: false`. Change these only if the game needs different rules.
+   - `firebase.projectId`, `collection` and the platform `apiKeys`.
+   - All player-facing text.
+4. Rename `colourjars.review.v2` in `review.js` and the test for the new game.
+5. Port the HTML, CSS and app wiring:
+   - Load `review-config.js`, then `review.js`, after `ads.js` and before `app.js`.
+   - Hook game finish, level start, screen change, the reminder offer, win-card buttons and Escape.
+   - Adapt `CALM_SCREENS`, `statsNow().solved` and `levelReached()` to the game.
+6. Create Firestore in the app's own Firebase project, in production mode. Merge or deploy [firestore.rules](../assets/firebase/firestore.rules), then verify that the rules are live:
+   ```sh
+   npx firebase-tools deploy --only firestore:rules --project <PROJECT>
+   ```
+   Deploying replaces every rule in that database, so merge any existing rules first.
+7. Run `node --check js/review-config.js js/review.js js/ads.js js/app.js` and `npm test`.
 
 ## Testing
 
-- **iOS Simulator and debug builds:** the sheet shows every time, and Submit does nothing.
-- **TestFlight: the sheet never appears.** That's Apple's behaviour, not a bug.
-- **iOS App Store builds:** at most 3 times per 365 days per app, and never again for someone who has already reviewed that version or turned off in-app ratings.
-- **Android:** only appears for builds **installed from Play** (internal testing track or internal app sharing). Sideloaded and debug builds call `requestReview()` and silently get nothing. Google sets the quota and doesn't publish it.
-- **Feedback path:** answer "Not really", send a message, and check it appears in the console. With the rules unpublished, Send shows "That didn't send" (a 403), and the box stays open.
-- **To see the question again:** clear app data (Android `adb shell pm clear <package>`), or delete and reinstall on iOS.
+- **TestFlight:** the iOS question and feedback form work, but Apple disables the review sheet, so **Yes shows nothing**. That is expected.
+- **iOS debug or Simulator:** use this to see the review sheet.
+- **App Store:** Apple shows a review request at most 3 times in 365 days. It may show none.
+- **Android:** the review card appears only for installs from Google Play, such as internal testing or internal app sharing. Sideloaded and debug builds get no card.
+- **Feedback:** send a message from Settings and from "Not really", then check `feedback/{id}` in Firestore. Use a message with no email, then one with a valid email.
+- **Forcing it:** set `debugForce: true` only in a temporary local build. It asks at the first calm moment of every launch. Revert it before release.
+- **Debug console:** in Safari Web Inspector or `chrome://inspect`:
+  - `Review.state()` explains the current decision.
+  - `Review.debugShow()` asks now.
+  - `Review.debugReset()` forgets the last request.
+- **Clearing all state:** delete and reinstall, or clear app data.
 
 ## Store privacy declarations
 
-Feedback is free text the player chooses to send:
+Feedback can include free text, an optional email address, app version, OS, device model, locale and furthest level. Update the store forms and privacy policy accordingly.
 
-- **App Store, App Privacy:** add **User Content → Other User Content**, not linked to the user, not used for tracking.
-- **Play Data safety:** add **App activity → Other user-generated content**, collected, optional, not shared.
-
-Mention in the privacy policy that feedback typed into the game is stored by us in Google Firebase.
+- **App Store Privacy:** declare user content. If an email can be sent, also declare contact info. It is used for app functionality/support, is not used for tracking, and is not linked to identity unless the email makes it so.
+- **Play Data safety:** declare user-generated content and the optional email. Collection is optional and data is not shared.
+- **Privacy policy:** say that feedback is stored by the developer in Google Firebase.
