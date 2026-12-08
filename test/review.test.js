@@ -63,25 +63,15 @@ function load({ stored, rawStored, platform = 'ios', native = true, now = Date.n
 }
 const SECOND_LAUNCH = { launches: 1 };
 
-test('asks after the 25th game, not the 24th', async () => {
-  const f = load({ stored: SECOND_LAUNCH });
-  await f.finishAndLeave(24);
+test('asks after the 15th game, not the 14th, even on the first launch', async () => {
+  const f = load();
+  assert.equal(f.saved().launches, 1);
+  await f.finishAndLeave(14);
   assert.equal(f.calls.length, 0);
-  await f.finishAndLeave(25);
+  await f.finishAndLeave(15);
   assert.deepEqual(f.calls, ['InAppReview']);
   assert.equal(JSON.stringify(f.events), '[["review_prompt",{"action":"requested"}]]');
   assert.equal(f.saved().requests, 1);
-});
-
-test('never on the first launch', async () => {
-  const f = load();
-  assert.equal(f.saved().launches, 1);
-  await f.finishAndLeave(40);
-  assert.equal(f.calls.length, 0);
-  const g = load({ stored: { launches: 1 } });
-  assert.equal(g.saved().launches, 2);
-  await g.finishAndLeave(40);
-  assert.equal(g.calls.length, 1, 'second launch is fine');
 });
 
 test('at most once every 30 days', async () => {
@@ -94,12 +84,12 @@ test('at most once every 30 days', async () => {
   assert.equal(f.calls.length, 2, 'again after 30 days');
 });
 
-test('never within 90 seconds of an interstitial', async () => {
+test('eligible exactly 15 seconds after an interstitial', async () => {
   const f = load({ stored: SECOND_LAUNCH });
-  f.setAd(f.now() - 60 * 1000);
+  f.setAd(f.now() - 14999);
   await f.finishAndLeave(30);
   assert.equal(f.calls.length, 0);
-  f.setAd(f.now() - 91 * 1000);
+  f.tick(1);
   await f.finishAndLeave(31);
   assert.equal(f.calls.length, 1);
 });
@@ -199,9 +189,9 @@ test('iOS "Not really" opens the private feedback form, never the store', async 
 
 test('Android goes straight to Google\'s card, with the same timing', async () => {
   const f = load({ stored: SECOND_LAUNCH, platform: 'android', page: true });
-  await f.finishAndLeave(24);
+  await f.finishAndLeave(14);
   assert.equal(f.calls.length, 0);
-  await f.finishAndLeave(25);
+  await f.finishAndLeave(15);
   assert.equal(f.els['review-ask'].hidden, true, 'no question of ours on Android');
   assert.deepEqual(f.calls, ['InAppReview']);
 });

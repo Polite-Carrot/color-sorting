@@ -1250,13 +1250,12 @@ It is asked for once the player is back on a calm screen (the menu, a level
 list, the daily calendar, the random-puzzle screen, with no dialog open) after
 leaving a result screen, when:
 
-- the game just finished was at least the 25th, all modes together
+- the game just finished was at least the 15th, all modes together, even on the first launch
   (`review.minGamesFinished`);
-- the app has been opened at least twice (`review.minLaunches`);
 - nothing else came up on the way from that result screen: if the
   interstitial or the reminder offer appeared, it waits for the next game,
   and "Next level" (straight into another level) waits too;
-- no interstitial finished in the last 90 seconds (`review.minSecondsAfterAd`);
+- at least 15 seconds have passed since the last interstitial finished, if any (`review.minSecondsAfterAd`);
 - it has not asked in the last 30 days (`review.minDaysBetween`).
 
 Never mid-level, never over the result screen, never on the website. Apple

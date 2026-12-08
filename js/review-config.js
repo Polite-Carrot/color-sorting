@@ -25,16 +25,15 @@ window.REVIEW_CONFIG = {
      App only; the website never asks. */
   review: {
     /* Games finished, all modes together (Sort Colors, Merge Colors, Daily,
-       Random). 25 = it may ask after the 25th, and after any later one. */
-    minGamesFinished: 25,
-    /* Launches of the app, this one included. 2 = never on the first. */
-    minLaunches: 2,
+       Random). The first launch counts too. */
+    minGamesFinished: 15,
+    minLaunches: 1,
     /* At most once in this many days. Apple adds its own limit (3 times in
        365 days) and Google an unpublished quota; neither says whether the
        pop-up showed, so all the game remembers is when it last asked. */
     minDaysBetween: 30,
     /* Never within this many seconds of an interstitial ad finishing. */
-    minSecondsAfterAd: 90,
+   minSecondsAfterAd: 15,
     /* Once the player is back on a calm screen, wait this long and check it
        is still calm before asking. */
     calmDelayMs: 800,

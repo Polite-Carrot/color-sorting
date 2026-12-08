@@ -7,12 +7,11 @@
  *    the store page. It is asked for once the player is back on a calm screen
  *    (menu, level list, calendar) after leaving a result screen, when:
  *      - the game just finished was at least the review.minGamesFinished-th
- *        (25), all modes together;
- *      - the app has been opened at least review.minLaunches times (never on
- *        the first launch);
+ *        (15), all modes together, including on the first launch;
  *      - no other card (the reminder offer, an interstitial ad) came up on
  *        the way from that result screen: then it waits for the next game;
- *      - no interstitial finished in the last review.minSecondsAfterAd (90);
+ *      - at least review.minSecondsAfterAd (15) seconds have passed since
+ *        the last interstitial finished, if any;
  *      - it has not asked in the last review.minDaysBetween days (30).
  *    Never mid-level, never over the result screen or any other dialog,
  *    never on the website. Neither store says whether the pop-up showed, so
