@@ -96,6 +96,7 @@
   /* A finished game that may lead to the pop-up, until the player starts
      another level or another card comes up first. */
   var pending = !!R.debugForce;
+  var lastSolved = 0;
   var held = false;    /* app.js is still deciding what follows a result screen */
   var calmTimer = null;
   var forcedOnce = false;
@@ -121,7 +122,8 @@
 
   /* A game was just finished; solved counts it. */
   function noteGameFinished(solved) {
-    pending = (solved || 0) >= R.minGamesFinished;
+    lastSolved = solved || 0;
+    pending = lastSolved >= R.minGamesFinished;
   }
   /* A level started, or a card other than ours came up: the moment has
      passed, wait for the next finished game. */
@@ -158,9 +160,52 @@
     mem.lastAt = Date.now();
     mem.requests += 1;
     write();
+    /* iOS asks our own question first, as Football All-in-One does; Google
+       Play forbids anything before its card, so Android goes straight to it. */
+    if (platform() === "ios" && hasAsk()) {
+      openAsk();
+      return true;
+    }
+    return storeSheet(IR);
+  }
+
+  async function storeSheet(IR) {
+    IR = IR || plugin("InAppReview");
+    if (!IR || !IR.requestReview) return false;
     hooks.track("review_prompt", { action: "requested" });
     try { await IR.requestReview(); } catch (e) { return false; }
     return true;
+  }
+
+  /* ───────── iOS: "Enjoying the game?" ───────── */
+
+  function hasAsk() { return typeof document !== "undefined" && !!$("review-ask"); }
+
+  function openAsk() {
+    var c = CFG.copy;
+    $("review-ask-title").textContent = words(c.askTitle);
+    $("review-ask-line").textContent = words(c.askLine).replace(/\{games\}/g, String(lastSolved));
+    $("review-yes").textContent = words(c.askYes);
+    $("review-no").textContent = words(c.askNo);
+    $("review-ask").hidden = false;
+    try { $("review-yes").focus({ preventScroll: true }); } catch (e) { $("review-yes").focus(); }
+    hooks.track("review_ask", { games: lastSolved });
+  }
+
+  function closeAsk() { $("review-ask").hidden = true; }
+
+  function bindAsk() {
+    if (!hasAsk()) return;
+    $("review-yes").addEventListener("click", function () {
+      closeAsk();
+      hooks.track("review_answer", { enjoying: true });
+      storeSheet();
+    });
+    $("review-no").addEventListener("click", function () {
+      closeAsk();
+      hooks.track("review_answer", { enjoying: false });
+      openForm(null, true);
+    });
   }
 
   /* ═════════ 2. the feedback form ═════════ */
@@ -188,8 +233,12 @@
     updateCount();
   }
 
-  function openForm(back) {
+  /* fromReview: opened by "Not really", so it says what Football's box says. */
+  function openForm(back, fromReview) {
     onClose = back || null;
+    var c = CFG.copy;
+    $("feedback-title").textContent = words(fromReview ? c.notReallyTitle : c.feedbackTitle);
+    $("feedback-line").textContent = words(fromReview ? c.notReallyLine : c.feedbackLine);
     setError("");
     $("feedback-form-body").hidden = false;
     $("feedback-thanks").hidden = true;
@@ -198,7 +247,7 @@
     if (panel) panel.scrollTop = 0;
     var box = $("feedback-message");
     try { box.focus({ preventScroll: true }); } catch (e) { box.focus(); }
-    hooks.track("feedback_open", {});
+    hooks.track("feedback_open", { from: fromReview ? "review" : "settings" });
   }
 
   function closeForm() {
@@ -406,6 +455,7 @@
       opts = opts || {};
       if (opts.isCalm) isCalm = opts.isCalm;
       if (opts.track) hooks.track = opts.track;
+      bindAsk();
       /* debugForce asks at the first calm moment, and the first one is the
          menu at launch, reached without any screen change: look for it
          once a second until the splash and first-run dialogs are gone. */
@@ -422,6 +472,9 @@
     noteOtherCard: cancel,
     hold: hold,
     atCalm: atCalm,
+    isAskOpen: function () { return hasAsk() && !$("review-ask").hidden; },
+    /* Escape on the question: counts as asked, like Football's. */
+    dismissAsk: function () { closeAsk(); hooks.track("review_answer", { enjoying: null }); },
     /* Debug, from Safari Web Inspector or chrome://inspect on a debug build:
          Review.state()       why it would or would not ask now
          Review.debugShow()   ask now, whatever the rules say

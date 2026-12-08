@@ -9,7 +9,7 @@ const fs = require('node:fs');
    (tested in a browser); these do not. */
 const DAY = 86400000;
 
-function load({ stored, rawStored, platform = 'ios', native = true, now = Date.now(), lastAdAt = 0, config, plugin, calm = true } = {}) {
+function load({ stored, rawStored, platform = 'ios', native = true, now = Date.now(), lastAdAt = 0, config, plugin, calm = true, page = false } = {}) {
   const storage = new Map();
   if (rawStored !== undefined) storage.set('colourjars.review.v2', rawStored);
   else if (stored) storage.set('colourjars.review.v2', JSON.stringify(stored));
@@ -32,6 +32,17 @@ function load({ stored, rawStored, platform = 'ios', native = true, now = Date.n
     crypto: { getRandomValues: a => { for (let i = 0; i < a.length; i++) a[i] = (i * 37) % 256; return a; } },
   });
   context.window = context;
+  /* Just enough page for the iOS question and the feedback form. */
+  const els = {};
+  if (page) {
+    const el = id => els[id] || (els[id] = {
+      id, hidden: true, textContent: '', value: '', placeholder: '', maxLength: 0, disabled: false, listeners: {},
+      classList: { toggle() {} }, focus() {}, querySelector: () => null,
+      addEventListener(type, fn) { this.listeners[type] = fn; },
+      click() { this.listeners.click && this.listeners.click(); },
+    });
+    context.document = { getElementById: el };
+  }
   vm.runInContext(fs.readFileSync('js/review-config.js', 'utf8'), context);
   if (config) config(context.REVIEW_CONFIG);
   vm.runInContext(fs.readFileSync('js/review.js', 'utf8'), context);
@@ -39,7 +50,7 @@ function load({ stored, rawStored, platform = 'ios', native = true, now = Date.n
   context.Review.init({ isCalm: () => state.calm, track: (n, p) => events.push([n, p]) });
   const R = context.Review;
   return {
-    R, F: context.Feedback, calls, events, state,
+    R, F: context.Feedback, calls, events, state, els,
     tick: ms => { clock += ms; },
     setAd: t => { adAt = t; },
     now: () => clock,
@@ -157,6 +168,42 @@ test('debugForce asks at the first calm moment, once, whatever the rules say', a
   assert.equal(f.calls.length, 1, 'first launch, asked a second ago, no games: still asks');
   f.R.atCalm(); await f.settle();
   assert.equal(f.calls.length, 1, 'once');
+});
+
+test('iOS asks "Enjoying the game?" first; Yes opens Apple\'s sheet', async () => {
+  const f = load({ stored: SECOND_LAUNCH, page: true });
+  await f.finishAndLeave(25);
+  assert.equal(f.els['review-ask'].hidden, false, 'question shown');
+  assert.equal(f.els['review-ask-title'].textContent, 'Enjoying the game?');
+  assert.equal(f.els['review-ask-line'].textContent, '25 games finished. How is it going?');
+  assert.equal(f.calls.length, 0, 'no store sheet before an answer');
+  assert.equal(f.saved().requests, 1, 'the 30-day clock starts when it asks');
+  f.els['review-yes'].click(); await new Promise(r => setImmediate(r));
+  assert.equal(f.els['review-ask'].hidden, true);
+  assert.deepEqual(f.calls, ['InAppReview']);
+  assert.deepEqual(f.events.map(e => e[0]), ['review_ask', 'review_answer', 'review_prompt']);
+});
+
+test('iOS "Not really" opens the private feedback form, never the store', async () => {
+  const f = load({ stored: SECOND_LAUNCH, page: true });
+  await f.finishAndLeave(30);
+  f.els['review-no'].click(); await new Promise(r => setImmediate(r));
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.els['feedback-modal'].hidden, false);
+  assert.equal(f.els['feedback-title'].textContent, 'What could we do better?');
+  assert.equal(f.els['feedback-line'].textContent, 'This goes straight to us, not to the app store.');
+  f.els['review-ask'].hidden = true;
+  await f.finishAndLeave(31);
+  assert.equal(f.els['review-ask'].hidden, true, 'not asked again inside 30 days');
+});
+
+test('Android goes straight to Google\'s card, with the same timing', async () => {
+  const f = load({ stored: SECOND_LAUNCH, platform: 'android', page: true });
+  await f.finishAndLeave(24);
+  assert.equal(f.calls.length, 0);
+  await f.finishAndLeave(25);
+  assert.equal(f.els['review-ask'].hidden, true, 'no question of ours on Android');
+  assert.deepEqual(f.calls, ['InAppReview']);
 });
 
 test('the feedback request creates one document with a server timestamp', () => {

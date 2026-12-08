@@ -2588,6 +2588,10 @@
   }
 
   function onKey(e) {
+    if (window.Review && window.Review.isAskOpen && window.Review.isAskOpen()) {
+      if (e.key === 'Escape') window.Review.dismissAsk();
+      return;
+    }
     if (window.Feedback && window.Feedback.isOpen()) {
       if (e.key === 'Escape') window.Feedback.dismiss();
       return;

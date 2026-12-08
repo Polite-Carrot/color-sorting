@@ -71,6 +71,16 @@ window.REVIEW_CONFIG = {
   /* ── Words ────────────────────────────────────────────────────────── */
   /* {game} is replaced with gameName above. */
   copy: {
+    /* iOS only: the question before Apple's review sheet. {games} is the
+       number of games finished. */
+    askTitle: "Enjoying the game?",
+    askLine: "{games} games finished. How is it going?",
+    askYes: "Yes",
+    askNo: "Not really",
+    /* The feedback form when "Not really" opens it. */
+    notReallyTitle: "What could we do better?",
+    notReallyLine: "This goes straight to us, not to the app store.",
+
     settingsRow: "Send feedback",
     settingsButton: "Write…",
 
